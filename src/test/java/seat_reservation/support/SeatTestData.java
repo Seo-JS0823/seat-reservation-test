@@ -1,6 +1,7 @@
 package seat_reservation.support;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -83,6 +84,17 @@ public class SeatTestData {
 				"""
 				DELETE FROM seat_reservation.performances WHERE performance_id = ?
 				""", seatId
+		);
+	}
+	
+	public List<UUID> findLiveHoldIds(long seatId) {
+		return jdbc.queryForList(
+				"""
+				SELECT hold_id
+				FROM seat_reservation.seat_holds
+				WHERE seat_id = ?
+					AND status IN ('ACTIVE', 'PAYMENT_PENDING')
+				""", UUID.class, seatId
 		);
 	}
 	

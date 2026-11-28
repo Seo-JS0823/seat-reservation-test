@@ -1,16 +1,12 @@
 package seat_reservation.performance;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static seat_reservation.support.ConcurrentTaskSupport.failureOf;
-import static seat_reservation.support.ConcurrentTaskSupport.label;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.AfterEach;
@@ -21,6 +17,7 @@ import org.junit.jupiter.api.RepetitionInfo;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import seat_reservation.config.IntegrationTest;
 import seat_reservation.config.TestClock;
@@ -33,12 +30,14 @@ import seat_reservation.performance.domain.exception.SeatError;
 import seat_reservation.performance.domain.model.HoldStatus;
 import seat_reservation.performance.domain.model.SeatStatus;
 import seat_reservation.support.FailureEvidence;
+import seat_reservation.support.Outcome;
 import seat_reservation.support.PostgresError;
 import seat_reservation.support.ResultCode;
 import seat_reservation.support.SeatTestData;
 import seat_reservation.support.SeatTestData.HoldRow;
 import seat_reservation.support.SeatTestData.SeatRow;
 import seat_reservation.support.ServerLog;
+import seat_reservation.support.StartLine;
 
 @IntegrationTest
 public class SeatHoldConcurrencyTest {
@@ -192,112 +191,258 @@ public class SeatHoldConcurrencyTest {
 	@RepeatedTest(30)
 	@DisplayName("[동시성 테스트] 재점유 vs 취소: 누가 이기든 정합성은 지켜지고, 진 쪽은 SeatException을 받는다")
 	void rehold_vs_cancel(RepetitionInfo repetition) throws Exception {
-		CountDownLatch start = new CountDownLatch(1);
-		ExecutorService pool = Executors.newFixedThreadPool(2);
 		FailureEvidence.Window window = evidence.start();
+		Outcome<SessionSeatHold> rehold;
+		Outcome<ResultCode> cancel;
 		
-		Throwable reholdError;
-		Throwable cancelError;
-		UUID holdB = null;
-		
-		try {
-			// 1. 두 요청을 출발 선에 세운다.
-			Future<SessionSeatHold> rehold = pool.submit(() -> {
-				start.await();
-				return seatHoldUsecase.seatHold(seatId, userB);
-			});
+		try (StartLine line = new StartLine()) {
+			Future<SessionSeatHold> reholdTask = line.submit(() -> seatHoldUsecase.seatHold(seatId, userB));
+			Future<ResultCode> cancelTask = line.submit(() -> cancelHold(seatId, userA, holdA));
+			line.go();
 			
-			Future<?> cancel = pool.submit(() -> {
-				start.await();
-				seatHoldUsecase.cancelSeatHold(seatId, userA, holdA);
-				return null;
-			});
-			
-			// 2. 동시에 출발시키고 둘 다 끝날 때까지 기다린다.
-			start.countDown();
-			
-			reholdError = failureOf(rehold);
-			cancelError = failureOf(cancel);
-			
-			if (reholdError == null) {
-				holdB = rehold.get().holdId();
-			}
+			rehold = Outcome.of(reholdTask);
+			cancel = Outcome.of(cancelTask);
 		}
 		
-		finally {
-			pool.shutdown();
-		}
+		String name = "rehold-vs-cancel-%02d".formatted(repetition.getCurrentRepetition());
+		saveEvidence(window, name + "-rehold", rehold);
+		saveEvidence(window, name + "-cancel", cancel);
 		
-		String success = ResultCode.SUCCESS.code();
-		String reholdResult = label(reholdError);
-		String cancelResult = label(cancelError);
 		SeatRow seat = testData.findSeat(seatId);
-		
 		System.out.printf(
 				"[%2d회] 재점유=%s, 취소=%s, version=%d%n",
 				repetition.getCurrentRepetition(),
-				reholdResult,
-				cancelResult,
+				rehold.label(),
+				cancel.label(),
 				seat.version()
 		);
 		
-		// 기록 대상 실패만 파일로 남긴다.
-		String name = "rehold-vs-cancel-%02d".formatted(repetition.getCurrentRepetition());
+		// 불변식 검증
+		assertSeatInvariant(seat, testData.findLiveHoldIds(seatId));
+		assertNoDeadlock("재점유", rehold);
+		assertNoDeadlock("취소", cancel);
 		
-		window.save(name + "-rehold", reholdError)
-				.ifPresent(file -> System.out.println("중요한 실패 기록 저장: " + file.toAbsolutePath()));
+		// 이 경합의 기대값
+		int changed = changedCount(rehold, cancel);
+		assertThat(changed).as("둘 중 하나는 DB를 바꾼다.").isPositive();
+		assertThat(seat.version()).isEqualTo(1 + changed);
 		
-		window.save(name + "-cancel", cancelError)
-				.ifPresent(file -> System.out.println("중요한 실패 기록 저장: " + file.toAbsolutePath()));
-		
-		// 3. 둘 다 실패할 수 없다.
-		assertThat(List.of(reholdResult, cancelResult)).contains(success);
-		
-		// 4. 데이터 정합성은 둘 중 누가 경합에서 이기던 항상 성립해야 한다.
 		HoldRow a = testData.findHold(holdA);
 		assertThat(a.status()).isEqualTo(HoldStatus.EXPIRED.name());
 		assertThat(a.endedAt()).isEqualTo(assertEndedAt);
 		
-		int successCount = (reholdError == null ? 1 : 0) + (cancelError == null ? 1 : 0);
-		assertThat(seat.version()).isEqualTo(1 + successCount);
-		
-		if (reholdError == null) {
+		if (rehold.succeeded()) {
+			// 재점유 반영: 좌석은 B를 가리키고 B는 NOW에 시작한 점유다
+			UUID holdB = rehold.value().holdId();
+			HoldRow b = testData.findHold(holdB);
+			
 			assertThat(seat.status()).isEqualTo(SeatStatus.HELD.name());
 			assertThat(seat.currentHoldId()).isEqualTo(holdB);
-			
-			HoldRow b = testData.findHold(holdB);
 			assertThat(b.status()).isEqualTo(HoldStatus.ACTIVE.name());
 			assertThat(b.expiresAt()).isEqualTo(assertExpiresAt);
-			
-			assertThat(testData.countLiveHolds(seatId)).isOne();
 		}
 		
 		else {
+			// 재점유 미반영: 취소만 반영된 빈 좌석
 			assertThat(seat.status()).isEqualTo(SeatStatus.AVAILABLE.name());
-			assertThat(seat.currentHoldId()).isNull();
-			
-			assertThat(testData.countLiveHolds(seatId)).isZero();
 		}
 		
-		// 5. 예외 검증
-		assertThat(reholdResult).isIn(
+		String success = ResultCode.SUCCESS.code();
+		assertThat(rehold.label()).isIn(
 				success,
 				SeatError.SEAT_HOLD_NOT_STATUS.getCode()
 		);
-		assertThat(cancelResult).isIn(
+		
+		assertThat(cancel.label()).isIn(
 				success,
 				SeatError.SEAT_HOLDING_NOT_FOUND.getCode(),
 				SeatError.SEAT_HOLD_INVALID_STATE.getCode()
 		);
+	}
+	
+	@RepeatedTest(30)
+	@DisplayName("[동시성 테스트] 재점유 vs 만료 처리: 누가 이기든 정합성은 지켜지고 진 쪽은 정해진 결과만 받는다")
+	void rehold_vs_expire(RepetitionInfo repetition) throws Exception {
+		FailureEvidence.Window window = evidence.start();
+		LocalDateTime now = LocalDateTime.now(clock);
+		Outcome<SessionSeatHold> rehold;
+		Outcome<ResultCode> expire;
 		
-		// 6. 잠금 순서 감시
-		// 방어 코드가 409로 감싸도 원인에 데드락이 있는지 검사
-		assertThat(PostgresError.DEADLOCK.isCauseOf(reholdError))
-				.as("재점유 예외 체인에 데드락이 있음: %s", reholdResult)
-				.isFalse();
+		try (StartLine line = new StartLine()) {
+			Future<SessionSeatHold> reholdTask = line.submit(() -> seatHoldUsecase.seatHold(seatId, userB));
+			Future<ResultCode> expireTask = line.submit(() -> expireHold(holdA, now));
+			line.go();
+			
+			rehold = Outcome.of(reholdTask);
+			expire = Outcome.of(expireTask);
+		}
 		
-		assertThat(PostgresError.DEADLOCK.isCauseOf(cancelError))
-				.as("취소 예외 체인에 데드락이 있음: %s", cancelResult)
+		String name = "rehold-vs-expire-%02d".formatted(repetition.getCurrentRepetition());
+		saveEvidence(window, name + "-rehold", rehold);
+		saveEvidence(window, name + "-expire", expire);
+		
+		SeatRow seat = testData.findSeat(seatId);
+		System.out.printf(
+				"[%2d회] 재점유=%s, 만료=%s, version=%d%n",
+				repetition.getCurrentRepetition(),
+				rehold.label(),
+				expire.label(),
+				seat.version()
+		);
+		
+		// 불변식 검증
+		assertSeatInvariant(seat, testData.findLiveHoldIds(seatId));
+		assertNoDeadlock("재점유", rehold);
+		assertNoDeadlock("만료 처리", expire);
+		
+		// 이 경합의 기대값
+		int changed = changedCount(rehold, expire);
+		assertThat(changed).as("둘 중 하나는 DB를 바꾼다.").isPositive();
+		assertThat(seat.version()).isEqualTo(1 + changed);
+		
+		HoldRow a = testData.findHold(holdA);
+		assertThat(a.status()).isEqualTo(HoldStatus.EXPIRED.name());
+		assertThat(a.endedAt()).isEqualTo(assertEndedAt);
+		
+		if (rehold.succeeded()) {
+			UUID holdB = rehold.value().holdId();
+			HoldRow b = testData.findHold(holdB);
+			assertThat(seat.status()).isEqualTo(SeatStatus.HELD.name());
+			assertThat(seat.currentHoldId()).isEqualTo(holdB);
+			assertThat(b.status()).isEqualTo(HoldStatus.ACTIVE.name());
+			assertThat(b.expiresAt()).isEqualTo(assertExpiresAt);
+		}
+		
+		else {
+			assertThat(seat.status()).isEqualTo(SeatStatus.AVAILABLE.name());
+		}
+		
+		assertThat(rehold.label()).isIn(ResultCode.SUCCESS.code(), SeatError.SEAT_HOLD_NOT_STATUS.getCode());
+		
+		if (!expire.succeeded()) {
+			assertThat(expire.error()).isInstanceOf(OptimisticLockingFailureException.class);
+		}
+	}
+	
+	@RepeatedTest(30)
+	@DisplayName("[동시성 테스트] 취소 vs 만료 처리: 정확히 하나만 반영된다")
+	void cancel_vs_expire(RepetitionInfo repetition) throws Exception {
+		FailureEvidence.Window window = evidence.start();
+		LocalDateTime now = LocalDateTime.now(clock);
+		Outcome<ResultCode> cancel;
+		Outcome<ResultCode> expire;
+		
+		try (StartLine line = new StartLine()) {
+			Future<ResultCode> cancelTask = line.submit(() -> cancelHold(seatId, userA, holdA));
+			Future<ResultCode> expireTask = line.submit(() -> expireHold(holdA, now));
+			line.go();
+			
+			cancel = Outcome.of(cancelTask);
+			expire = Outcome.of(expireTask);
+		}
+		
+		String name = "cancel-vs-expire-%02d".formatted(repetition.getCurrentRepetition());
+		saveEvidence(window, name + "-cancel", cancel);
+		saveEvidence(window, name + "-expire", expire);
+		
+		SeatRow seat = testData.findSeat(seatId);
+		System.out.printf(
+				"[%2d회] 취소=%s, 만료=%s, version=%d%n",
+				repetition.getCurrentRepetition(),
+				cancel.label(),
+				expire.label(),
+				seat.version()
+		);
+		
+		// 불변식 검증
+		assertSeatInvariant(seat, testData.findLiveHoldIds(seatId));
+		assertNoDeadlock("취소", cancel);
+		assertNoDeadlock("만료 처리", expire);
+		
+		// 이 경합의 기대값: 둘 다 좌석 비우기라 하나만 정확히 반영되고 좌석은 비어있어야 한다.
+		assertThat(changedCount(cancel, expire)).as("정확히 하나만 반영된다").isOne();
+		assertThat(seat.version()).isEqualTo(2L);
+		assertThat(seat.status()).isEqualTo(SeatStatus.AVAILABLE.name());
+		
+		HoldRow a = testData.findHold(holdA);
+		assertThat(a.status()).isEqualTo(HoldStatus.EXPIRED.name());
+		assertThat(a.endedAt()).isEqualTo(assertEndedAt);
+		
+		assertThat(cancel.label()).isIn(
+				ResultCode.SUCCESS.code(),
+				SeatError.SEAT_HOLDING_NOT_FOUND.getCode(),
+				SeatError.SEAT_HOLD_INVALID_STATE.getCode()
+		);
+		
+		if (!expire.succeeded()) {
+			assertThat(expire.error()).isInstanceOf(OptimisticLockingFailureException.class);
+		}
+	}
+	
+	// 취소 요청
+	private ResultCode cancelHold(long seatId, UUID userId, UUID holdId) {
+		seatHoldUsecase.cancelSeatHold(seatId, userId, holdId);
+		return ResultCode.SUCCESS;
+	}
+	
+	// 만료 처리 요청
+	private ResultCode expireHold(UUID holdId, LocalDateTime now) {
+		return seatService.expireSeatHold(holdId, now)
+				? ResultCode.SUCCESS
+				: ResultCode.SKIPPED;
+	}
+	
+	// === 불변식 검증 === //
+	
+	/**
+	 * 좌석과 점유는 서로 맞아야 한다.
+	 * - 살아있는 점유는 좌석당 최대 1개
+	 * - HELD 좌석은 그 살아있는 점유를 가리킨다.
+	 * - 그 밖의 좌석은 아무 점유도 가리키지 않고, 살아있는 점유도 없다.
+	 */
+	private static void assertSeatInvariant(SeatRow seat, List<UUID> liveHoldIds) {
+		assertThat(liveHoldIds)
+				.as("살아 있는 점유는 좌석당 1개")
+				.hasSizeLessThanOrEqualTo(1);
+		
+		if (SeatStatus.HELD.name().equals(seat.status())) {
+			assertThat(liveHoldIds)
+					.as("HELD 좌석은 살아 있는 점유를 가리킨다")
+					.containsExactly(seat.currentHoldId());
+		}
+		
+		else {
+			assertThat(seat.currentHoldId())
+					.as("%s 좌석은 점유를 가리키지 않는다", seat.status())
+					.isNull();
+			
+			assertThat(liveHoldIds)
+					.as("%s 좌석에는 살아있는 점유가 없다", seat.status())
+					.isEmpty();
+		}
+	}
+	
+	// 잠금 순서: 방어 코드가 예외를 감싸도 예외 체인에 데드락이 있으면 실패
+	private static void assertNoDeadlock(String actor, Outcome<?> outcome) {
+		assertThat(PostgresError.DEADLOCK.isCauseOf(outcome.error()))
+				.as("%s 예외 체인에 데드락이 있다: %s", actor, outcome.label())
 				.isFalse();
+	}
+	
+	private void assertExpireContract(Outcome<ResultCode> expire) {
+		if (!expire.succeeded()) {
+			assertThat(expire.error()).isInstanceOf(OptimisticLockingFailureException.class);
+		}
+	}
+	
+	private void saveEvidence(FailureEvidence.Window window, String name, Outcome<?> outcome) throws Exception {
+		window.save(name, outcome.error())
+				.ifPresent(file -> System.out.println("기록 저장: " + file.toAbsolutePath()));
+	}
+	
+	private static int changedCount(Outcome<?>... outcomes) {
+		return (int) Arrays.stream(outcomes)
+				.filter(Outcome::changed)
+				.count();
 	}
 }

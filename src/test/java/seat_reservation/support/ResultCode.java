@@ -4,6 +4,8 @@ public enum ResultCode {
 
 	SUCCESS("success"),
 	
+	SKIPPED("skipped"),
+	
 	;
 	private final String code;
 	
