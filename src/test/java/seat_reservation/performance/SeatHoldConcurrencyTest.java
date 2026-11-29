@@ -25,6 +25,7 @@ import seat_reservation.performance.application.properties.SeatProperties;
 import seat_reservation.performance.application.scheduler.SeatHoldSchedulingConfig;
 import seat_reservation.performance.application.service.SessionSeatService;
 import seat_reservation.performance.application.transfer.SessionSeatHold;
+import seat_reservation.performance.application.transfer.SessionSeatInfo;
 import seat_reservation.performance.application.usecase.SeatHoldUsecase;
 import seat_reservation.performance.domain.exception.SeatError;
 import seat_reservation.performance.domain.model.HoldStatus;
@@ -377,6 +378,93 @@ public class SeatHoldConcurrencyTest {
 		if (!expire.succeeded()) {
 			assertThat(expire.error()).isInstanceOf(OptimisticLockingFailureException.class);
 		}
+	}
+	
+	@RepeatedTest(30)
+	@DisplayName("[동시성 테스트] 재점유 vs 취소 vs 만료 처리: 셋이 부딪쳐도 정합성은 지켜지고 A를 끝내는 요청은 한 번만 반영된다")
+	void rehold_vs_cancel_vs_expire(RepetitionInfo repetition) throws Exception {
+		FailureEvidence.Window window = evidence.start();
+		LocalDateTime now = LocalDateTime.now(clock);
+		Outcome<SessionSeatHold> rehold;
+		Outcome<ResultCode> cancel;
+		Outcome<ResultCode> expire;
+		
+		try (StartLine line = new StartLine()) {
+			Future<SessionSeatHold> reholdTask = line.submit(() -> seatHoldUsecase.seatHold(seatId, userB));
+			Future<ResultCode> cancelTask = line.submit(() -> cancelHold(seatId, userA, holdA));
+			Future<ResultCode> expireTask = line.submit(() -> expireHold(holdA, now));
+			line.go();
+			
+			rehold = Outcome.of(reholdTask);
+			cancel = Outcome.of(cancelTask);
+			expire = Outcome.of(expireTask);
+		}
+		
+		String name = "three-way-%02d".formatted(repetition.getCurrentRepetition());
+		saveEvidence(window, name + "-rehold", rehold);
+		saveEvidence(window, name + "-cancel", cancel);
+		saveEvidence(window, name + "-expire", expire);
+		
+		SeatRow seat = testData.findSeat(seatId);
+		int changed = changedCount(rehold, cancel, expire);
+		int releasedA = changedCount(cancel, expire);
+		
+		// 출력용
+		String finalState = !rehold.succeeded()
+				? "비움만"
+				: releasedA == 0
+						? "재점유만"
+						: "비움->재점유";
+		
+		System.out.printf(
+				"[%2d회] 재점유=%s, 취소=%s, 만료=%s, version=%d%n, 최종=%s%n",
+				repetition.getCurrentRepetition(),
+				rehold.label(), cancel.label(), expire.label(),
+				seat.version(), finalState
+		);
+		
+		// 불변식 검증
+		assertSeatInvariant(seat, testData.findLiveHoldIds(seatId));
+		assertNoDeadlock("재점유", rehold);
+		assertNoDeadlock("취소", cancel);
+		assertNoDeadlock("만료 처리", expire);
+		
+		// 이 경합의 기대값
+		assertThat(releasedA)
+				.as("A를 끝내는 취소/만료 중 반영되는 것은 최대 하나")
+				.isLessThanOrEqualTo(1);
+		
+		assertThat(changed).as("셋 중 하나 이상은 DB를 바꾼다").isPositive();
+		assertThat(seat.version()).isEqualTo(1 + changed);
+		
+		HoldRow a = testData.findHold(holdA);
+		assertThat(a.status()).isEqualTo(HoldStatus.EXPIRED.name());
+		assertThat(a.endedAt()).isEqualTo(assertEndedAt);
+		
+		if (rehold.succeeded()) {
+			// 재점유 반영: A를 끝냈든 비워진 좌석을 잡았든 좌석은 B를 가리켜야 한다
+			UUID holdB = rehold.value().holdId();
+			HoldRow b = testData.findHold(holdB);
+			assertThat(seat.status()).isEqualTo(SeatStatus.HELD.name());
+			assertThat(seat.currentHoldId()).isEqualTo(holdB);
+			assertThat(b.status()).isEqualTo(HoldStatus.ACTIVE.name());
+			assertThat(b.expiresAt()).isEqualTo(assertExpiresAt);
+		}
+		
+		else {
+			// 재점유 미반영: 취소나 만료 중 하나만 반영된 빈 좌석
+			assertThat(seat.status()).isEqualTo(SeatStatus.AVAILABLE.name());
+		}
+		
+		String success = ResultCode.SUCCESS.code();
+		assertThat(rehold.label()).isIn(success, SeatError.SEAT_HOLD_NOT_STATUS.getCode());
+		assertThat(cancel.label()).isIn(
+				success,
+				SeatError.SEAT_HOLDING_NOT_FOUND.getCode(),
+				SeatError.SEAT_HOLD_INVALID_STATE.getCode()
+		);
+		assertExpireContract(expire);
+		
 	}
 	
 	// 취소 요청
