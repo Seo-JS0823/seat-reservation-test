@@ -51,7 +51,7 @@ public class PaymentAttempt {
 	private String externalReference;
 	
 	public static PaymentAttempt start(UUID paymentAttemptId, SeatHold hold, Long amount, LocalDateTime requestedAt) {
-		if (amount == null || amount >= 0) {
+		if (amount == null || amount <= 0) {
 			throw new PaymentException(PaymentError.INVALID_PAYMENT_START);
 		}
 		
@@ -61,7 +61,7 @@ public class PaymentAttempt {
 		
 		PaymentAttempt paymentAttempt = new PaymentAttempt();
 		
-		paymentAttempt.hold = hold;
+		paymentAttempt.paymentAttemptId = paymentAttemptId;
 		paymentAttempt.amount = amount;
 		paymentAttempt.hold = hold;
 		paymentAttempt.requestedAt = requestedAt;

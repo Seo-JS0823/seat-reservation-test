@@ -31,11 +31,8 @@ public class PaymentService {
 		// 점유 내역 조회 + SessionSeat JOIN FETCH
 		SeatHold hold = seatRepo.findMeHoldingSeat(holdId, userId)
 				.orElseThrow(() -> new SeatException(SeatError.SEAT_HOLDING_NOT_FOUND));
-
-		// 결제 가능 여부 검사
-		hold.validatePaymentAttempt(now);
 		
-		// 결제 가능 여부 검사 통과 후 좌석과 점유를 결제 예약 상태로 변경
+		// 결제 가능 여부 검사와 함께 좌석과 점유를 결제 예약 상태로 변경
 		hold.startPayment(now);
 		
 		// 결제 시도 생성

@@ -12,6 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import seat_reservation.performance.application.logger.LoggerMessages;
 import seat_reservation.performance.application.service.PaymentService;
 import seat_reservation.performance.application.transfer.PaymentResults.PaymentStartResult;
+import seat_reservation.performance.domain.exception.PaymentError;
+import seat_reservation.performance.domain.exception.PaymentException;
 
 @Slf4j
 @Service
@@ -35,6 +37,8 @@ public class PaymentUsecase {
 					"[PaymentUsecase]: start: type={} holdId={} userId={}",
 					LoggerMessages.OPTIMISTIC_LOCK, holdId, userId
 			);
+			
+			throw new PaymentException(PaymentError.INVALID_PAYMENT_START);
 		}
 	}
 }
