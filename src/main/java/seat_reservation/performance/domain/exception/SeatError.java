@@ -30,6 +30,21 @@ public enum SeatError implements ErrorCode {
 			"이미 처리되었거나 유효하지 않은 좌석 점유 상태입니다."
 	),
 	
+	SEAT_HOLD_EXPIRED(
+			HttpStatus.CONFLICT,
+			"좌석 점유 시간이 만료되었습니다."
+	),
+	
+	SEAT_HOLD_MISMATCH(
+			HttpStatus.BAD_REQUEST,
+			"좌석 점유가 만료되었거나 유효하지 않아 결제를 진행할 수 없습니다."
+	),
+	
+	SEAT_ATTEMPT_NOT_STATE(
+			HttpStatus.CONFLICT,
+			"결제가 가능한 상태가 아닙니다."
+	),
+	
 	;
 	private final HttpStatus status;
 	

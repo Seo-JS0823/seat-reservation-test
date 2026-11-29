@@ -107,6 +107,26 @@ public class SeatHold {
 		this.endedAt = this.expiresAt;
 	}
 	
+	public void validatePaymentAttempt(LocalDateTime now) {
+		if (this.status != HoldStatus.ACTIVE) {
+			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
+		}
+		
+		if (isExpired(now)) {
+			throw new SeatException(SeatError.SEAT_HOLD_EXPIRED);
+		}
+	}
+	
+	public void startPayment(LocalDateTime now) {
+		validatePaymentAttempt(now);
+		this.status = HoldStatus.PAYMENT_PENDING;
+		this.seat.startPayment(this.holdId);
+	}
+	
+	public Long getCurrentPrice() {
+		return this.seat.getPrice();
+	}
+	
 	private void validateTtl(Duration ttl) {
 		if (ttl == null || ttl.isNegative() || ttl.isZero()) {
 			throw new SeatException(CommonError.INTERNAL_SERVER_ERROR);

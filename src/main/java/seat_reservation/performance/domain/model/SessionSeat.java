@@ -103,12 +103,19 @@ public class SessionSeat {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 		}
 		
-		if (!holdId.equals(this.currentHoldId) || this.status != SeatStatus.HELD) {
+		if (!holdId.equals(this.currentHoldId) || !this.status.isHeld()) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 		}
 		
 		this.status = SeatStatus.AVAILABLE;
 		this.currentHoldId = null;
+	}
+	
+	void startPayment(UUID holdId) {
+		if (holdId == null || !holdId.equals(this.currentHoldId) || this.status != SeatStatus.HELD) {
+			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);			
+		}
+		this.status = SeatStatus.PAYMENT_PENDING;
 	}
 	
 }
