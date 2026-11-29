@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class SeatHoldExpirationScheduler {
 					expiredCount++;
 				}
 			}
+			// 취소나 재점유가 먼저 커밋함
 			catch (OptimisticLockingFailureException e) {
 				log.debug(
 						"[ExpireScheduling]: type={} holdId={}",
@@ -54,6 +56,17 @@ public class SeatHoldExpirationScheduler {
 						holdId
 				);
 			}
+			// 데드락이나 락 대기 실패
+			catch (PessimisticLockingFailureException e) {
+				log.warn(
+						"[ExpireScheduling]: type={} holdId={} seatId={}",
+						LoggerMessages.PESSIMISTIC_LOCK,
+						holdId,
+						e.getMostSpecificCause().getMessage()
+				);
+			}
+			
+			// 그 밖의 예외 
 			catch (RuntimeException e) {
 				log.error(
 						"[ExpireScheduling]: type={} holdId={}",

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 테스트 실행 결과에서 중요한 실패를 골라 예외 체인과 서버 로그를 파일로 남긴다.
@@ -47,6 +48,8 @@ public class FailureEvidence {
 				return Optional.empty();
 			}
 			
+			Set<String> sessions = serverLog.sessionsOf(failure);
+			
 			String content = """
 					== A. 요약 ==
 					이름: %s
@@ -58,8 +61,9 @@ public class FailureEvidence {
 					%s
 					""".formatted(
 							name, target.get().label(),
+							sessions.isEmpty() ? "알 수 없음" : String.join(", ", sessions),
 							causeChain(failure),
-							logSection(target.get())
+							logSection(target.get(), sessions)
 					);
 			
 			Files.createDirectories(DIR);
@@ -71,8 +75,8 @@ public class FailureEvidence {
 		/**
 		 * 도커 로그가 비동기로 모이기 때문에 오류가 보일 때까지 잠깐 다시 읽는다.
 		 */
-		private String waitForReport(DBMSError error) throws InterruptedException {
-			String log = serverLog.since(position);
+		private String waitForReport(DBMSError error, Set<String> sessions) throws InterruptedException {
+			String log = relatedLog(sessions);
 			
 			for (int i = 0; i < REPORT_WAIT_TRIES && !serverLog.hasReport(log, error); i++) {
 				Thread.sleep(REPORT_WAIT_MILLIS);
@@ -82,14 +86,23 @@ public class FailureEvidence {
 			return log;
 		}
 		
-		private String logSection(DBMSError error) throws InterruptedException {
-			String log = waitForReport(error);
+		private String relatedLog(Set<String> sessions) {
+			return serverLog.linesOf(serverLog.since(position), sessions);
+		}
+		
+		private String logSection(DBMSError error, Set<String> sessions) throws InterruptedException {
+			String log = waitForReport(error, sessions);
+			String notes = "";
 			
-			if (serverLog.hasReport(log, error)) {
-				return log;
+			if (sessions.isEmpty()) {
+				notes += "※ 실패한 DB 세션을 알 수 없어 구간 전체를 담았다. 병렬 실행이면 다른 테스트의 줄이 섞여 있음\n";
 			}
 			
-			return "※ 서버 로그에서 " + error.label() + " 보고를 찾지 못했음\n" + log;
+			if (!serverLog.hasReport(log, error)) {
+				notes += "※ 서버 로그에서 " + error.label() + " 보고를 찾지 못했음\n";
+			}
+			
+			return notes + log;
 		}
 		
 		private static String causeChain(Throwable error) {

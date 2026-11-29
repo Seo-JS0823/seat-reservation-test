@@ -18,7 +18,15 @@ import seat_reservation.support.SeatTestData;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = "seat.scheduling.enabled=false")
+@SpringBootTest(properties = {
+		"seat.scheduling.enabled=false",
+		
+		// junit-platform.properties의 parallelism 4 * 테스트 하나의 최대 동시 연결 3 = 12, 여유 4
+		"spring.datasource.hikari.maximum-pool-size=16",
+		
+		// 연결을 못 받으면 Outcome의 대기보다 먼저 실패해서 원인이 결과 라벨에 남는다
+		"spring.datasource.hikari.connection-timeout=3000"
+})
 @Import({
 	SeatReservationTestcontainersConfig.class,
 	TestClock.class,

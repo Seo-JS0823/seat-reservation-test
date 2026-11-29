@@ -51,7 +51,7 @@ public class SeatHoldUsecase {
 		catch (PessimisticLockingFailureException e) {
 			log.warn(
 					"[SeatHoldUsecase]: seatHold: type={} seatId={}, holdId={}, cause={}",
-					LoggerMessages.PESSIMISTIC_LCOK,
+					LoggerMessages.PESSIMISTIC_LOCK,
 					seatId,
 					holdId,
 					e.getMostSpecificCause().getMessage()
@@ -87,6 +87,16 @@ public class SeatHoldUsecase {
 					LoggerMessages.OPTIMISTIC_LOCK,
 					seatId,
 					holdId
+			);
+			
+			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE, e);
+		} catch (PessimisticLockingFailureException e) {
+			log.warn(
+					"[SeatHoldUsecase]: cancelSeatHold: type={} seatId={}, holdId={}, cause={}",
+					LoggerMessages.PESSIMISTIC_LOCK,
+					seatId,
+					holdId,
+					e.getMostSpecificCause().getMessage()
 			);
 			
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE, e);

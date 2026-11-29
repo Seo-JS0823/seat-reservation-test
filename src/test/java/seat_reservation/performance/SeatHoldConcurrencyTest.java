@@ -8,13 +8,17 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.RepetitionInfo;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -25,7 +29,6 @@ import seat_reservation.performance.application.properties.SeatProperties;
 import seat_reservation.performance.application.scheduler.SeatHoldSchedulingConfig;
 import seat_reservation.performance.application.service.SessionSeatService;
 import seat_reservation.performance.application.transfer.SessionSeatHold;
-import seat_reservation.performance.application.transfer.SessionSeatInfo;
 import seat_reservation.performance.application.usecase.SeatHoldUsecase;
 import seat_reservation.performance.domain.exception.SeatError;
 import seat_reservation.performance.domain.model.HoldStatus;
@@ -41,6 +44,7 @@ import seat_reservation.support.ServerLog;
 import seat_reservation.support.StartLine;
 
 @IntegrationTest
+@Execution(ExecutionMode.CONCURRENT)
 public class SeatHoldConcurrencyTest {
 
 	@Autowired
@@ -77,8 +81,13 @@ public class SeatHoldConcurrencyTest {
 	
 	private LocalDateTime assertExpiresAt;
 	
+	private static final AtomicInteger running = new AtomicInteger();
+	private static final AtomicInteger maxRunning = new AtomicInteger();
+	
 	@BeforeEach
 	void setUp() {
+		maxRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
+		
 		// 이 테스트에서 기록할 실패
 		evidence = new FailureEvidence(
 				serverLog,
@@ -106,6 +115,12 @@ public class SeatHoldConcurrencyTest {
 	@AfterEach
 	void tearDown() {
 		testData.deleteSeat(seatId);
+		running.decrementAndGet();
+	}
+	
+	@AfterAll
+	static void printMaxRunning() {
+		System.out.println("최대 동시 실행 테스트 수: " + maxRunning.get());
 	}
 	
 	@Test
