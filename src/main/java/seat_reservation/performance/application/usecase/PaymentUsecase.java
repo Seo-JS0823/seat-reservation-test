@@ -12,10 +12,10 @@ import lombok.extern.slf4j.Slf4j;
 import seat_reservation.performance.application.logger.LoggerMessages;
 import seat_reservation.performance.application.port.PaymentGateway;
 import seat_reservation.performance.application.service.PaymentService;
-import seat_reservation.performance.application.transfer.PaymentResults.PaymentResult;
-import seat_reservation.performance.application.transfer.PaymentResults.PaymentStartResult;
+import seat_reservation.performance.application.transfer.PaymentGatewayResult;
 import seat_reservation.performance.domain.exception.PaymentError;
 import seat_reservation.performance.domain.exception.PaymentException;
+import seat_reservation.performance.infrastructure.client.PaymentResults.PaymentStartResult;
 
 @Slf4j
 @Service
@@ -38,7 +38,7 @@ public class PaymentUsecase {
 			PaymentStartResult paymentStart = payService.startPayment(paymentAttemptId, holdId, userId, now);
 			
 			// 외부 PG API 호출
-			PaymentResult pgResult = pg.confirm(paymentStart.toPaymentAttemptCommand());
+			PaymentGatewayResult paymentGatewayResult = pg.confirm(paymentStart.toConfirmCommand());
 			
 			
 			

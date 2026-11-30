@@ -1,4 +1,4 @@
-package seat_reservation.performance.application.transfer;
+package seat_reservation.performance.infrastructure.client;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -21,25 +21,16 @@ public final class PaymentResults {
 					pay.getPaymentAttemptId(),
 					hold.getHoldId(),
 					hold.getUserId(),
-					hold.getCurrentPrice(),
+					pay.getAmount(),
 					pay.getRequestedAt()
 			);
 		}
 		
-		public PaymentConfirmCommand toPaymentAttemptCommand() {
+		public PaymentConfirmCommand toConfirmCommand() {
 			return new PaymentConfirmCommand(
 					paymentAttemptId.toString(),
 					amount
 			);
 		}
 	}
-	
-	public record PaymentResult(
-			String paymentKey,
-			String orderId,
-			Long amount,
-			String status,
-			String failureCode,
-			LocalDateTime processedAt
-	) {}
 }

@@ -7,13 +7,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
-import seat_reservation.performance.application.transfer.PaymentResults.PaymentStartResult;
 import seat_reservation.performance.domain.exception.SeatError;
 import seat_reservation.performance.domain.exception.SeatException;
 import seat_reservation.performance.domain.model.PaymentAttempt;
 import seat_reservation.performance.domain.model.SeatHold;
 import seat_reservation.performance.domain.repository.PaymentRepository;
 import seat_reservation.performance.domain.repository.SeatRepository;
+import seat_reservation.performance.infrastructure.client.PaymentResults.PaymentStartResult;
 
 @Service
 @RequiredArgsConstructor

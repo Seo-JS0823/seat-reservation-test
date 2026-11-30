@@ -26,3 +26,9 @@ seat:
     ttl: 5m
     expiration-interval: 30s
     expiration-batch-size: 100
+    
+payment:
+  pg:
+    base-url: http://localhost:8090
+    connect-timeout: 1s
+    read-timeout: 3s
