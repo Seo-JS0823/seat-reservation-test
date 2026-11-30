@@ -1,4 +1,4 @@
-package seat_reservation.performance;
+package seat_reservation.performance.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
