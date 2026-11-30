@@ -15,6 +15,16 @@ public enum PaymentError implements ErrorCode {
 			"결제를 시도할 수 없습니다."
 	),
 	
+	INVALID_PAYMENT_CONFIRM(
+			HttpStatus.CONFLICT,
+			"결제를 확정할 수 없는 상태입니다."
+	),
+	
+	PAYMENT_ATTEMPT_NOT_FOUND(
+			HttpStatus.NOT_FOUND,
+			"유효한 결제 정보를 찾을 수 없습니다."
+	),
+	
 	;
 	private final HttpStatus status;
 	

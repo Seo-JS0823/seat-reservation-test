@@ -10,7 +10,6 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import seat_reservation.performance.application.port.PaymentGateway;
 import seat_reservation.performance.application.properties.PgProperties;
@@ -19,7 +18,6 @@ import seat_reservation.performance.application.transfer.PaymentGatewayResult;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class PgClient implements PaymentGateway {
 	
 	private final RestClient rc;

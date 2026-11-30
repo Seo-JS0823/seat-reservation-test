@@ -123,6 +123,26 @@ public class SeatHold {
 		this.seat.startPayment(this.holdId);
 	}
 	
+	void successPayment(UUID reservationId, LocalDateTime resolvedAt) {
+		if (this.status != HoldStatus.PAYMENT_PENDING) {
+			throw new SeatException(SeatError.SEAT_ATTEMPT_NOT_STATE);
+		}
+		
+		this.status = HoldStatus.COMPLETED;
+		this.endedAt = resolvedAt;
+		this.seat.reserve(this.holdId, reservationId);
+	}
+	
+	void failPayment(LocalDateTime resolvedAt) {
+		if (this.status != HoldStatus.PAYMENT_PENDING) {
+			throw new SeatException(SeatError.SEAT_ATTEMPT_NOT_STATE);
+		}
+		
+		this.status = HoldStatus.PAYMENT_FAILED;
+		this.endedAt = resolvedAt;
+		this.seat.releaseAfterPaymentFailure(this.holdId);
+	}
+	
 	public Long getCurrentPrice() {
 		return this.seat.getPrice();
 	}

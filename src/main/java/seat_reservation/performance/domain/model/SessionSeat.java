@@ -98,6 +98,7 @@ public class SessionSeat {
 		this.currentHoldId = newHoldId;
 	}
 	
+	// 좌석 점유가 만료 or 취소되어 점유 가능한 상태로 되돌아간다.
 	public void release(UUID holdId) {
 		if (holdId == null || this.currentHoldId == null) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
@@ -111,11 +112,35 @@ public class SessionSeat {
 		this.currentHoldId = null;
 	}
 	
+	// 결제 요청이 들어왔을 때 좌석의 상태를 결제 처리중 상태로 바꾼다.
 	void startPayment(UUID holdId) {
 		if (holdId == null || !holdId.equals(this.currentHoldId) || this.status != SeatStatus.HELD) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);			
 		}
 		this.status = SeatStatus.PAYMENT_PENDING;
+	}
+	
+	// 결제 결과를 좌석에 반영하여 좌석 판매 종료 상태로 바꾼다.
+	void reserve(UUID holdId, UUID reservationId) {
+		if (reservationId == null) {
+			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
+		}
+		
+		if (holdId == null || !holdId.equals(this.currentHoldId) || this.status != SeatStatus.PAYMENT_PENDING) {
+			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
+		}
+		this.status = SeatStatus.RESERVED;
+		this.currentReservationId = reservationId;
+	}
+
+	// 결제가 실패하여 좌석을 점유 가능한 상태로 만든다.
+	void releaseAfterPaymentFailure(UUID holdId) {
+		if (holdId == null || !holdId.equals(this.currentHoldId) || this.status != SeatStatus.PAYMENT_PENDING) {
+			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
+		}
+		
+		this.status = SeatStatus.AVAILABLE;
+		this.currentHoldId = null;
 	}
 	
 }

@@ -4,7 +4,7 @@ import java.util.UUID;
 
 public class PaymentRequests {
 
-	public record SeatReservationRequest(UUID userId) {
+	public record PaymentStartRequest(UUID holdId, UUID userId) {
 		
 	}
 }

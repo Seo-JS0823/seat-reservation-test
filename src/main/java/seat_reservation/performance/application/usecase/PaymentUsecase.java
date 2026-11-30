@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
@@ -13,8 +14,10 @@ import seat_reservation.performance.application.logger.LoggerMessages;
 import seat_reservation.performance.application.port.PaymentGateway;
 import seat_reservation.performance.application.service.PaymentService;
 import seat_reservation.performance.application.transfer.PaymentGatewayResult;
+import seat_reservation.performance.application.transfer.PaymentOutcome;
 import seat_reservation.performance.domain.exception.PaymentError;
 import seat_reservation.performance.domain.exception.PaymentException;
+import seat_reservation.performance.domain.model.PaymentResponse;
 import seat_reservation.performance.infrastructure.client.PaymentResults.PaymentStartResult;
 
 @Slf4j
@@ -29,26 +32,62 @@ public class PaymentUsecase {
 	private final Clock clock;
 	
 	// 결제 시도
-	public void start(UUID holdId, UUID userId) {
-		try {
-			LocalDateTime now = LocalDateTime.now(clock);
-			UUID paymentAttemptId = UUID.randomUUID();
-			
-			// TX1: 결제 시도
-			PaymentStartResult paymentStart = payService.startPayment(paymentAttemptId, holdId, userId, now);
-			
-			// 외부 PG API 호출
-			PaymentGatewayResult paymentGatewayResult = pg.confirm(paymentStart.toConfirmCommand());
-			
-			
-			
-		} catch (OptimisticLockingFailureException e) {
+	public PaymentResponse start(UUID holdId, UUID userId) {
+		LocalDateTime now = LocalDateTime.now(clock);
+		UUID paymentAttemptId = UUID.randomUUID();
+				
+		// TX1: 결제 시도
+		// 실패하면 결제 시도 자체가 시작되지 않은 것이므로 예외로 응답해도 안전
+		PaymentStartResult started;
+		try {	
+			started = payService.startPayment(paymentAttemptId, holdId, userId, now);
+		}
+		
+		catch (OptimisticLockingFailureException e) {
 			log.debug(
-					"[PaymentUsecase]: start: type={} holdId={} userId={}",
+					"[PaymentUsecase]: startTX1: type={} holdId={} userId={}",
 					LoggerMessages.OPTIMISTIC_LOCK, holdId, userId
 			);
 			
-			throw new PaymentException(PaymentError.INVALID_PAYMENT_START);
+			throw new PaymentException(PaymentError.INVALID_PAYMENT_START, e);
+		}
+		
+		catch (DataIntegrityViolationException e) {
+			if (DataAccessExceptionHelper.isLiveHoldConflict(e)) {
+				log.debug(
+						"[PaymentUsecase]: startTX1: type={} holdId={} userId={}",
+						LoggerMessages.UNIQUE, holdId, userId
+				);
+				
+				throw new PaymentException(PaymentError.INVALID_PAYMENT_START, e);
+			}
+			
+			throw e;
+		}
+
+		// PG 호출
+		PaymentGatewayResult result = pg.confirm(started.toConfirmCommand());
+		
+		// TX2: 결제 결과 반영
+		try {
+			return payService.completePayment(paymentAttemptId, result);
+		}
+		
+		catch (RuntimeException e) {
+			if (result.outcome() == PaymentOutcome.SUCCEEDED) {
+				log.error(
+						"[PaymentUsecase]: startTX2: 승인 후 확정 실패 paymentAttemptId={} paymentKey={}",
+						paymentAttemptId, result.paymentKey(), e
+				);
+			} else {
+				log.error(
+						"[PaymentUsecase]: startTX2: 결과 반영 실패 paymentAttemptId={} outcome={}",
+						paymentAttemptId, result.outcome(), e
+				);
+			}
+			
+			return PaymentResponse.processing(paymentAttemptId);
 		}
 	}
+	
 }

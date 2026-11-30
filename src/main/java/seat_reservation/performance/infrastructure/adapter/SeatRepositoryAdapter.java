@@ -65,5 +65,10 @@ public class SeatRepositoryAdapter implements SeatRepository {
 	public Optional<SeatHold> findExpiredHold(UUID holdId) {
 		return holdRepo.findByIdAndStatusWithSeat(holdId, HoldStatus.ACTIVE);
 	}
+
+	@Override
+	public Optional<SessionSeat> findByIdForUpdate(Long seatId) {
+		return sessionSeatRepo.findByIdForUpdate(seatId);
+	}
 	
 }

@@ -8,6 +8,9 @@ public enum HoldStatus {
 	// 연결된 결제 결과가 확정되기를 기다리는 상태
 	PAYMENT_PENDING,
 	
+	// 연결된 결제 결과가 실패로 끝난 상태
+	PAYMENT_FAILED,
+	
 	// 결제 성공으로 예약 전환이 완료된 상태
 	COMPLETED,
 	

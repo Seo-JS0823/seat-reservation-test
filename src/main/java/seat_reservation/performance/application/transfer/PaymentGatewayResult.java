@@ -6,19 +6,28 @@ public record PaymentGatewayResult(
 		String failureCode
 ) {
 
-	public static PaymentGatewayResult succeeded(String paymentKey2) {
-		// TODO Auto-generated method stub
-		return null;
+	public static PaymentGatewayResult succeeded(String paymentKey) {
+		return new PaymentGatewayResult(
+				PaymentOutcome.SUCCEEDED,
+				paymentKey,
+				null
+		);
 	}
 
-	public static PaymentGatewayResult failed(String failureCode2) {
-		// TODO Auto-generated method stub
-		return null;
+	public static PaymentGatewayResult failed(String failureCode) {
+		return new PaymentGatewayResult(
+				PaymentOutcome.FAILED,
+				null,
+				failureCode
+		);
 	}
 
 	public static PaymentGatewayResult unknown() {
-		// TODO Auto-generated method stub
-		return null;
+		return new PaymentGatewayResult(
+				PaymentOutcome.UNKNOWN,
+				null,
+				null
+		);
 	}
 
 }

@@ -19,7 +19,7 @@ import seat_reservation.performance.domain.exception.PaymentError;
 import seat_reservation.performance.domain.exception.PaymentException;
 
 @Entity
-@Table(name = "payment_attempt")
+@Table(name = "payment_attempts")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Getter
 public class PaymentAttempt {
@@ -68,5 +68,45 @@ public class PaymentAttempt {
 		paymentAttempt.status = PaymentStatus.PENDING;
 		
 		return paymentAttempt;
+	}
+	
+	public void success(String paymentKey, UUID reservationId, LocalDateTime resolvedAt) {
+		if (this.status == PaymentStatus.SUCCEEDED) {
+			return;
+		}
+		
+		if (this.status != PaymentStatus.PENDING && this.status != PaymentStatus.UNKNOWN) {
+			throw new PaymentException(PaymentError.INVALID_PAYMENT_CONFIRM);
+		}
+		
+		if (paymentKey == null || paymentKey.isBlank()) {
+			throw new PaymentException(PaymentError.INVALID_PAYMENT_CONFIRM);
+		}
+		
+		this.status = PaymentStatus.SUCCEEDED;
+		this.externalReference = paymentKey;
+		this.resolvedAt = resolvedAt;
+		this.hold.successPayment(reservationId, resolvedAt);
+	}
+
+	public void failed(String failureCode, LocalDateTime resolvedAt) {
+		if (this.status == PaymentStatus.FAILED) {
+			return;
+		}
+		
+		if (this.status != PaymentStatus.PENDING && this.status != PaymentStatus.UNKNOWN) {
+			throw new PaymentException(PaymentError.INVALID_PAYMENT_CONFIRM);
+		}
+		
+		this.status = PaymentStatus.FAILED;
+		this.failureReason = failureCode;
+		this.resolvedAt = resolvedAt;
+		this.hold.failPayment(resolvedAt);
+	}
+
+	public void markUnknown() {
+		if (this.status == PaymentStatus.PENDING) {
+			this.status = PaymentStatus.UNKNOWN;
+		}
 	}
 }

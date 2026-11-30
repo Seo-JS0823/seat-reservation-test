@@ -17,7 +17,6 @@ import seat_reservation.performance.application.transfer.SessionSeatHold;
 import seat_reservation.performance.application.transfer.SessionSeatInfo;
 import seat_reservation.performance.application.usecase.PaymentUsecase;
 import seat_reservation.performance.application.usecase.SeatHoldUsecase;
-import seat_reservation.performance.presentation.request.PaymentRequests.SeatReservationRequest;
 import seat_reservation.performance.presentation.request.SeatHoldRequests.SeatCancelRequest;
 import seat_reservation.performance.presentation.request.SeatHoldRequests.SeatHoldRequest;
 
@@ -58,14 +57,4 @@ public class SessionSeatAPI {
 	) {
 		seatHoldUsecase.cancelSeatHold(seatId, request.userId(), holdId);
 	}
-	
-	// 결제 및 예약 확정
-	@PostMapping("/{holdId}/payments")
-	public void confirmReservation(
-			@PathVariable("holdId") UUID holdId,
-			@RequestBody SeatReservationRequest request
-	) {
-		
-	}
-	
 }

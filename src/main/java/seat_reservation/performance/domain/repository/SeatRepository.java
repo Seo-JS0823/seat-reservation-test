@@ -31,4 +31,6 @@ public interface SeatRepository {
 	
 	// 만료된 좌석 정보 조회
 	Optional<SeatHold> findExpiredHold(UUID holdId);
+
+	Optional<SessionSeat> findByIdForUpdate(Long seatId);
 }
