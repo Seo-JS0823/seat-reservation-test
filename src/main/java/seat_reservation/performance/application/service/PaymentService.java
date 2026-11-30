@@ -1,6 +1,5 @@
 package seat_reservation.performance.application.service;
 
-import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -24,8 +23,11 @@ public class PaymentService {
 	
 	private final PaymentRepository payRepo;
 	
-	private final Clock clock;
-	
+	/**
+	 * 락 순서
+	 * 1. SessionSeat 좌석행
+	 * 2. SeatHold 점유행
+	 */
 	@Transactional
 	public PaymentStartResult startPayment(UUID paymentAttemptId, UUID holdId, UUID userId, LocalDateTime now) {
 		// 점유 내역 조회 + SessionSeat JOIN FETCH
