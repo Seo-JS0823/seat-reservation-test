@@ -24,6 +24,7 @@ public class PgClient implements PaymentGateway {
 	
 	public PgClient(RestClient.Builder builder, PgProperties props) {
 		HttpClient httpClient = HttpClient.newBuilder()
+				.version(HttpClient.Version.HTTP_1_1)
 				.connectTimeout(props.connectTimeout())
 				.build();
 		
@@ -45,10 +46,28 @@ public class PgClient implements PaymentGateway {
 					.retrieve()
 					.body(PaymentConfirmResponse.class);
 			
+			if (response == null || response.status() == null) {
+				log.warn(
+						"[PG] empty or invalid response orderId={} response={}",
+						command.orderId(),
+						response
+				);
+				
+				return PaymentGatewayResult.unknown();
+			}
+			
+			// switch 문에서는 null이 들어오면 즉시 NPE가 발생
 			return switch (response.status()) {
 				case "APPROVED" -> PaymentGatewayResult.succeeded(response.paymentKey());
 				case "DECLINED" -> PaymentGatewayResult.failed(response.failureCode());
-				default -> PaymentGatewayResult.unknown();
+				default -> {
+					log.warn(
+							"[PG] unknown status orderId={} status={}",
+							command.orderId(),
+							response.status()
+					);
+					yield PaymentGatewayResult.unknown();
+				}
 			};
 		}
 		
@@ -59,16 +78,31 @@ public class PgClient implements PaymentGateway {
 		
 		// 5xx
 		catch (HttpServerErrorException e) {
+			log.warn(
+					"[PG] 5xx orderId={} status={}",
+					command.orderId(),
+					e.getStatusCode()
+			);
 			return PaymentGatewayResult.unknown();
 		}
 		
 		// 타임아웃, 연결 끊김 등 I/O 문제
 		catch (ResourceAccessException e) {
+			log.warn(
+					"[PG] I/O error orderId={}",
+					command.orderId(),
+					e
+			);
 			return PaymentGatewayResult.unknown();
 		}
 		
 		// 응답 파싱 실패 등
 		catch (RestClientException e) {
+			log.warn(
+					"[PG] unexpected response orderId={}",
+					command.orderId(),
+					e
+			);
 			return PaymentGatewayResult.unknown();
 		}
 	}
