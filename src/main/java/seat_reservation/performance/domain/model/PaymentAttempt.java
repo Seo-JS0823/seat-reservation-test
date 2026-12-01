@@ -75,15 +75,11 @@ public class PaymentAttempt {
 			return;
 		}
 		
-		if (this.status != PaymentStatus.PENDING && this.status != PaymentStatus.UNKNOWN) {
-			throw new PaymentException(PaymentError.INVALID_PAYMENT_CONFIRM);
-		}
-		
 		if (paymentKey == null || paymentKey.isBlank()) {
 			throw new PaymentException(PaymentError.INVALID_PAYMENT_CONFIRM);
 		}
 		
-		this.status = PaymentStatus.SUCCEEDED;
+		this.status = this.status.transitionTo(PaymentStatus.SUCCEEDED);
 		this.externalReference = paymentKey;
 		this.resolvedAt = resolvedAt;
 		this.hold.successPayment(reservationId, resolvedAt);
@@ -94,19 +90,35 @@ public class PaymentAttempt {
 			return;
 		}
 		
-		if (this.status != PaymentStatus.PENDING && this.status != PaymentStatus.UNKNOWN) {
-			throw new PaymentException(PaymentError.INVALID_PAYMENT_CONFIRM);
-		}
-		
-		this.status = PaymentStatus.FAILED;
+		this.status = this.status.transitionTo(PaymentStatus.FAILED);
 		this.failureReason = failureCode;
 		this.resolvedAt = resolvedAt;
 		this.hold.failPayment(resolvedAt);
 	}
 
+	/**
+	 * 확정된 결과나 수동 확인 상태는 UNKNOWN으로 내리지 않음
+	 * (예외 없이 무시)
+	 */
 	public void markUnknown() {
-		if (this.status == PaymentStatus.PENDING) {
+		if (this.status.canTransitionTo(PaymentStatus.UNKNOWN)) {
 			this.status = PaymentStatus.UNKNOWN;
 		}
+	}
+	
+	/**
+	 * UNKNOWN 상태에서만 가능한 MANUAL_REVIEW 상태 전환
+	 */
+	public boolean escalateIfOverdue(LocalDateTime cutoff) {
+		if (!this.status.canTransitionTo(PaymentStatus.MANUAL_REVIEW)) {
+			return false;
+		}
+		
+		if (this.requestedAt.isAfter(cutoff)) {
+			return false;
+		}
+		
+		this.status = PaymentStatus.MANUAL_REVIEW;
+		return true;
 	}
 }

@@ -1,6 +1,5 @@
 package seat_reservation.performance.domain.model;
 
-import java.util.EnumSet;
 import java.util.Set;
 
 import seat_reservation.performance.domain.exception.PaymentError;
@@ -20,22 +19,19 @@ public enum PaymentStatus {
 	
 	;
 	
-	private Set<PaymentStatus> allowedNextStatuses;
-	
-	static {
-		PENDING.allowedNextStatuses = EnumSet.of(SUCCEEDED, FAILED, UNKNOWN);
-		UNKNOWN.allowedNextStatuses = EnumSet.of(MANUAL_REVIEW);
-		MANUAL_REVIEW.allowedNextStatuses = EnumSet.of(SUCCEEDED, FAILED);
-		SUCCEEDED.allowedNextStatuses = EnumSet.noneOf(PaymentStatus.class);
-		FAILED.allowedNextStatuses = EnumSet.noneOf(PaymentStatus.class);
+	// 상태 전이 규칙
+	private Set<PaymentStatus> allowedNextStatuses() {
+		return switch (this) {
+			case PENDING -> Set.of(SUCCEEDED, FAILED, UNKNOWN);
+			case UNKNOWN -> Set.of(SUCCEEDED, FAILED, MANUAL_REVIEW);
+			case MANUAL_REVIEW -> Set.of(SUCCEEDED, FAILED);
+			case SUCCEEDED, FAILED -> Set.of();
+		};
 	}
 	
 	public boolean canTransitionTo(PaymentStatus nextStatus) {
-		if (nextStatus == null) {
-			return false;
-		}
-		
-		return allowedNextStatuses.contains(nextStatus);
+		return nextStatus != null
+				&& allowedNextStatuses().contains(nextStatus);
 	}
 	
 	public PaymentStatus transitionTo(PaymentStatus nextStatus) {
@@ -46,6 +42,6 @@ public enum PaymentStatus {
 	}
 	
 	public boolean isTerminal() {
-		return allowedNextStatuses.isEmpty();
+		return allowedNextStatuses().isEmpty();
 	}
 }
