@@ -14,7 +14,7 @@ public enum PaymentResponseStatus {
 		return switch (status) {
 			case SUCCEEDED -> SUCCEEDED;
 			case FAILED -> FAILED;
-			case PENDING, UNKNOWN -> PROCESSING;
+			case PENDING, UNKNOWN, MANUAL_REVIEW -> PROCESSING;
 		};
 	}
 }

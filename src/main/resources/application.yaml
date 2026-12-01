@@ -21,6 +21,11 @@ spring:
         format_sql: true
         default_schema: seat_reservation
         
+  task:
+    scheduling:
+      pool:
+        size: 2
+        
 seat:
   hold:
     ttl: 5m
