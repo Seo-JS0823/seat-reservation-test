@@ -1,0 +1,129 @@
+package seat_reservation.performance.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import seat_reservation.config.IntegrationTest;
+import seat_reservation.config.TestClock;
+import seat_reservation.performance.application.service.PaymentService;
+import seat_reservation.performance.application.service.SessionSeatService;
+import seat_reservation.performance.application.transfer.PaymentGatewayResult;
+import seat_reservation.performance.application.transfer.PaymentResponseStatus;
+import seat_reservation.performance.domain.model.PaymentResponse;
+import seat_reservation.support.SeatTestData;
+import seat_reservation.support.SeatTestData.PaymentRow;
+import seat_reservation.support.SeatTestData.SeatRow;
+
+@IntegrationTest
+@Execution(ExecutionMode.CONCURRENT)
+public class PaymentServiceTest {
+
+	@Autowired
+	private SeatTestData testData;
+	
+	@Autowired
+	SessionSeatService seatService;
+	
+	@Autowired
+	PaymentService paymentService;
+	
+	private final UUID userId = UUID.randomUUID();
+	private final UUID holdId = UUID.randomUUID();
+	private final UUID attemptId = UUID.randomUUID();
+	private long seatId;
+	
+	@BeforeEach
+	void setUp() {
+		// 가격 10_000
+		seatId = testData.createAvailableSeat();
+		
+		// 만료 전 ACTIVE 점유
+		seatService.seatHold(seatId, userId, holdId, TestClock.NOW);
+	}
+	
+	@AfterEach
+	void tearDown() {
+		testData.deleteSeat(seatId);
+	}
+	
+	@Test
+	@DisplayName("startPayment: attempt PENDING 저장, hold/seat PAYMENT_PENDING")
+	void start_savePendingAttempt() {
+		paymentService.startPayment(attemptId, holdId, userId, TestClock.NOW);
+		
+		PaymentRow pay = testData.findPayment(attemptId);
+		assertThat(pay.status()).isEqualTo("PENDING");
+		assertThat(pay.amount()).isEqualTo(10_000L);
+		assertThat(pay.resolvedAt()).isNull();
+		
+		assertThat(testData.findHold(holdId).status()).isEqualTo("PAYMENT_PENDING");
+		
+		SeatRow seat = testData.findSeat(seatId);
+		assertThat(seat.status()).isEqualTo("PAYMENT_PENDING");
+		assertThat(seat.currentHoldId()).isEqualTo(holdId);
+	}
+	
+	@Test
+	@DisplayName("completePayment(SUCCEEDED): seat RESERVED")
+	void complete_succeeded() {
+		paymentService.startPayment(attemptId, holdId, userId, TestClock.NOW);
+		
+		PaymentResponse res = paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1"));
+		
+		assertThat(res.status()).isEqualTo(PaymentResponseStatus.SUCCEEDED);
+		
+		PaymentRow pay = testData.findPayment(attemptId);
+		assertThat(pay.status()).isEqualTo("SUCCEEDED");
+		assertThat(pay.externalReference()).isEqualTo("pk-1");
+		assertThat(pay.resolvedAt()).isEqualTo(TestClock.NOW);
+		
+		assertThat(testData.findHold(holdId).status()).isEqualTo("COMPLETED");
+		assertThat(testData.findSeat(seatId).status()).isEqualTo("RESERVED");
+		assertThat(testData.findCurrentReservationId(seatId)).isNotNull();
+	}
+	
+	@Test
+	@DisplayName("completePayment(FAILED): seat AVAILABLE, 살아 있는 점유 없음")
+	void complete_failed() {
+		paymentService.startPayment(attemptId, holdId, userId, TestClock.NOW);
+		
+		PaymentResponse res = paymentService.completePayment(attemptId, PaymentGatewayResult.failed("CARD_LIMIT"));
+		
+		assertThat(res.status()).isEqualTo(PaymentResponseStatus.FAILED);
+		assertThat(res.failureCode()).isEqualTo("CARD_LIMIT");
+		
+		assertThat(testData.findPayment(attemptId).status()).isEqualTo("FAILED");
+		assertThat(testData.findHold(holdId).status()).isEqualTo("PAYMENT_FAILED");
+		
+		SeatRow seat = testData.findSeat(seatId);
+		assertThat(seat.status()).isEqualTo("AVAILABLE");
+		assertThat(seat.currentHoldId()).isNull();
+		assertThat(testData.countLiveHolds(seatId)).isZero();
+	}
+	
+	@Test
+	@DisplayName("completePayment(UNKNOWN): 좌석은 계속 잡혀 있고 응답은 PROCESSING")
+	void complete_unknown() {
+		paymentService.startPayment(attemptId, holdId, userId, TestClock.NOW);
+		
+		PaymentResponse res = paymentService.completePayment(attemptId, PaymentGatewayResult.unknown());
+		
+		assertThat(res.status()).isEqualTo(PaymentResponseStatus.PROCESSING);
+		
+		PaymentRow pay = testData.findPayment(attemptId);
+		assertThat(pay.status()).isEqualTo("UNKNOWN");
+		assertThat(pay.resolvedAt()).isNull();
+		
+		assertThat(testData.findHold(holdId).status()).isEqualTo("PAYMENT_PENDING");
+		assertThat(testData.findSeat(seatId).status()).isEqualTo("PAYMENT_PENDING");
+	}
+}
