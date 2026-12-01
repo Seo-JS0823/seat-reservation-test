@@ -164,6 +164,14 @@ public class SeatTestData {
 		);
 	}
 	
+	public long countPaymentAttempts(UUID holdId) {
+		return jdbc.queryForObject(
+				"""
+				SELECT count(*) FROM seat_reservation.payment_attempts WHERE hold_id = ?
+				""", Long.class, holdId
+		);
+	}
+	
 	private static long newId() {
 		return ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
 	}
