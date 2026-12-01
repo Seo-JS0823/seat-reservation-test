@@ -76,7 +76,7 @@ public class SessionSeat {
 		}
 		
 		if (isAvailable()) {
-			this.status = SeatStatus.HELD;
+			this.status = this.status.transitionTo(SeatStatus.HELD);
 			this.currentHoldId = holdId;
 			
 			return true;
@@ -100,24 +100,18 @@ public class SessionSeat {
 	
 	// 좌석 점유가 만료 or 취소되어 점유 가능한 상태로 되돌아간다.
 	public void release(UUID holdId) {
-		if (holdId == null || this.currentHoldId == null) {
-			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
-		}
-		
 		if (!holdId.equals(this.currentHoldId) || !this.status.isHeld()) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 		}
-		
-		this.status = SeatStatus.AVAILABLE;
-		this.currentHoldId = null;
+		this.status = this.status.transitionTo(SeatStatus.AVAILABLE);
 	}
 	
 	// 결제 요청이 들어왔을 때 좌석의 상태를 결제 처리중 상태로 바꾼다.
 	void startPayment(UUID holdId) {
-		if (holdId == null || !holdId.equals(this.currentHoldId) || this.status != SeatStatus.HELD) {
+		if (holdId == null || !holdId.equals(this.currentHoldId)) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);			
 		}
-		this.status = SeatStatus.PAYMENT_PENDING;
+		this.status = this.status.transitionTo(SeatStatus.PAYMENT_PENDING);
 	}
 	
 	// 결제 결과를 좌석에 반영하여 좌석 판매 종료 상태로 바꾼다.
@@ -126,20 +120,20 @@ public class SessionSeat {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 		}
 		
-		if (holdId == null || !holdId.equals(this.currentHoldId) || this.status != SeatStatus.PAYMENT_PENDING) {
+		if (holdId == null || !holdId.equals(this.currentHoldId)) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 		}
-		this.status = SeatStatus.RESERVED;
+		this.status = this.status.transitionTo(SeatStatus.RESERVED);
 		this.currentReservationId = reservationId;
 	}
 
 	// 결제가 실패하여 좌석을 점유 가능한 상태로 만든다.
 	void releaseAfterPaymentFailure(UUID holdId) {
-		if (holdId == null || !holdId.equals(this.currentHoldId) || this.status != SeatStatus.PAYMENT_PENDING) {
+		if (holdId == null || !holdId.equals(this.currentHoldId) || !this.status.isPaymentPending()) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 		}
 		
-		this.status = SeatStatus.AVAILABLE;
+		this.status = this.status.transitionTo(SeatStatus.AVAILABLE);
 		this.currentHoldId = null;
 	}
 	

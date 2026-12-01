@@ -2,10 +2,11 @@ package seat_reservation.performance.domain.model;
 
 import java.util.Set;
 
+import seat_reservation.global.domain.StateTransition;
 import seat_reservation.performance.domain.exception.PaymentError;
 import seat_reservation.performance.domain.exception.PaymentException;
 
-public enum PaymentStatus {
+public enum PaymentStatus implements StateTransition<PaymentStatus> {
 
 	PENDING,        // 결제 요청후 결과를 적용하지 않은 상태
 	
@@ -19,8 +20,8 @@ public enum PaymentStatus {
 	
 	;
 	
-	// 상태 전이 규칙
-	private Set<PaymentStatus> allowedNextStatuses() {
+	@Override
+	public Set<PaymentStatus> allowedNextStatuses() {
 		return switch (this) {
 			case PENDING -> Set.of(SUCCEEDED, FAILED, UNKNOWN);
 			case UNKNOWN -> Set.of(SUCCEEDED, FAILED, MANUAL_REVIEW);
@@ -28,20 +29,9 @@ public enum PaymentStatus {
 			case SUCCEEDED, FAILED -> Set.of();
 		};
 	}
-	
-	public boolean canTransitionTo(PaymentStatus nextStatus) {
-		return nextStatus != null
-				&& allowedNextStatuses().contains(nextStatus);
-	}
-	
-	public PaymentStatus transitionTo(PaymentStatus nextStatus) {
-		if (!canTransitionTo(nextStatus)) {
-			throw new PaymentException(PaymentError.INVALID_PAYMENT_CONFIRM);
-		}
-		return nextStatus;
-	}
-	
-	public boolean isTerminal() {
-		return allowedNextStatuses().isEmpty();
+
+	@Override
+	public RuntimeException invalidTransitionException() {
+		return new PaymentException(PaymentError.INVALID_PAYMENT_CONFIRM);
 	}
 }

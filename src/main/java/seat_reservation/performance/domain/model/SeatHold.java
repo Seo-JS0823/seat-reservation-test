@@ -78,10 +78,6 @@ public class SeatHold {
 			throw new SeatException(CommonError.INTERNAL_SERVER_ERROR);
 		}
 		
-		if (this.status != HoldStatus.ACTIVE) {
-			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
-		}
-		
 		// 사용자 요청 시점과 서버 수신 시점 사이에 만료 시간이 지날 수 있으므로
 		// 만료 시간이 지난 경우 EXPIRED
 		// 만료 시간이 지나지 않은 경우 RELEASED
@@ -90,7 +86,7 @@ public class SeatHold {
 			return;
 		}
 		
-		this.status = HoldStatus.RELEASED;
+		this.status = this.status.transitionTo(HoldStatus.RELEASED);
 		this.endedAt = now;
 	}
 	
@@ -99,16 +95,16 @@ public class SeatHold {
 			throw new SeatException(CommonError.INTERNAL_SERVER_ERROR);
 		}
 		
-		if (this.status != HoldStatus.ACTIVE || !isExpired(now)) {
+		if (!isExpired(now)) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 		}
 		
-		this.status = HoldStatus.EXPIRED;
+		this.status = this.status.transitionTo(HoldStatus.EXPIRED);
 		this.endedAt = this.expiresAt;
 	}
 	
 	public void validatePaymentAttempt(LocalDateTime now) {
-		if (this.status != HoldStatus.ACTIVE) {
+		if (!this.status.canTransitionTo(HoldStatus.PAYMENT_PENDING)) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 		}
 		
@@ -119,26 +115,18 @@ public class SeatHold {
 	
 	public void startPayment(LocalDateTime now) {
 		validatePaymentAttempt(now);
-		this.status = HoldStatus.PAYMENT_PENDING;
+		this.status = this.status.transitionTo(HoldStatus.PAYMENT_PENDING);
 		this.seat.startPayment(this.holdId);
 	}
 	
 	void successPayment(UUID reservationId, LocalDateTime resolvedAt) {
-		if (this.status != HoldStatus.PAYMENT_PENDING) {
-			throw new SeatException(SeatError.SEAT_ATTEMPT_NOT_STATE);
-		}
-		
-		this.status = HoldStatus.COMPLETED;
+		this.status = this.status.transitionTo(HoldStatus.COMPLETED);
 		this.endedAt = resolvedAt;
 		this.seat.reserve(this.holdId, reservationId);
 	}
 	
 	void failPayment(LocalDateTime resolvedAt) {
-		if (this.status != HoldStatus.PAYMENT_PENDING) {
-			throw new SeatException(SeatError.SEAT_ATTEMPT_NOT_STATE);
-		}
-		
-		this.status = HoldStatus.PAYMENT_FAILED;
+		this.status = this.status.transitionTo(HoldStatus.PAYMENT_FAILED);
 		this.endedAt = resolvedAt;
 		this.seat.releaseAfterPaymentFailure(this.holdId);
 	}

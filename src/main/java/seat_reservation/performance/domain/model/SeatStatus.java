@@ -1,6 +1,12 @@
 package seat_reservation.performance.domain.model;
 
-public enum SeatStatus {
+import java.util.Set;
+
+import seat_reservation.global.domain.StateTransition;
+import seat_reservation.performance.domain.exception.SeatError;
+import seat_reservation.performance.domain.exception.SeatException;
+
+public enum SeatStatus implements StateTransition<SeatStatus> {
 
 	// 다른 사용자가 점유할 수 있는 상태
 	AVAILABLE,
@@ -30,5 +36,20 @@ public enum SeatStatus {
 	
 	public boolean isReserved() {
 		return this == SeatStatus.RESERVED;
+	}
+
+	@Override
+	public Set<SeatStatus> allowedNextStatuses() {
+		return switch (this) {
+			case AVAILABLE -> Set.of(HELD);
+			case HELD -> Set.of(PAYMENT_PENDING, AVAILABLE);
+			case PAYMENT_PENDING -> Set.of(RESERVED, AVAILABLE);
+			case RESERVED -> Set.of();
+		};
+	}
+
+	@Override
+	public RuntimeException invalidTransitionException() {
+		return new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 	}
 }
