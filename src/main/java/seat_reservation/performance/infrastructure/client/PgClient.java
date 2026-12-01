@@ -46,29 +46,7 @@ public class PgClient implements PaymentGateway {
 					.retrieve()
 					.body(PaymentConfirmResponse.class);
 			
-			if (response == null || response.status() == null) {
-				log.warn(
-						"[PG] empty or invalid response orderId={} response={}",
-						command.orderId(),
-						response
-				);
-				
-				return PaymentGatewayResult.unknown();
-			}
-			
-			// switch 문에서는 null이 들어오면 즉시 NPE가 발생
-			return switch (response.status()) {
-				case "APPROVED" -> PaymentGatewayResult.succeeded(response.paymentKey());
-				case "DECLINED" -> PaymentGatewayResult.failed(response.failureCode());
-				default -> {
-					log.warn(
-							"[PG] unknown status orderId={} status={}",
-							command.orderId(),
-							response.status()
-					);
-					yield PaymentGatewayResult.unknown();
-				}
-			};
+			return toResult(command.orderId(), response);
 		}
 		
 		// 4xx
@@ -105,6 +83,70 @@ public class PgClient implements PaymentGateway {
 			);
 			return PaymentGatewayResult.unknown();
 		}
+	}
+
+	@Override
+	public PaymentGatewayResult inquire(String orderId) {
+		try {
+			PaymentConfirmResponse response = rc.get()
+					.uri("/v1/payments/orders/{orderId}", orderId)
+					.retrieve()
+					.body(PaymentConfirmResponse.class);
+			
+			return toResult(orderId, response);
+		}
+		
+		catch (HttpClientErrorException.NotFound e) {
+			log.info(
+					"[PG] inquire not found orderId={}",
+					orderId
+			);
+			
+			return PaymentGatewayResult.failed("PG_ORDER_NOT_FOUND");
+		}
+		
+		catch (HttpClientErrorException e) {
+			log.warn(
+					"[PG] inquire rejected orderId={} status={}",
+					orderId,
+					e.getStatusCode()
+			);
+			
+			return PaymentGatewayResult.unknown();
+		}
+		
+		catch (RestClientException e) {
+			log.warn(
+					"[PG] inquire failed orderId={}",
+					orderId,
+					e
+			);
+			
+			return PaymentGatewayResult.unknown();
+		}
+	}
+	
+	private PaymentGatewayResult toResult(String orderId, PaymentConfirmResponse response) {
+		if (response == null || response.status() == null) {
+			log.warn(
+					"[PG} empty or invalid response orderId={} response={}",
+					orderId, response
+			);
+			
+			return PaymentGatewayResult.unknown();
+		}
+		
+		return switch (response.status()) {
+			case "APPROVED" -> PaymentGatewayResult.succeeded(response.paymentKey());
+			case "DECLINED" -> PaymentGatewayResult.failed(response.failureCode());
+			default -> {
+				log.warn(
+						"[PG] unknown status orderId={} status={}",
+						orderId, response.status()
+				);
+				yield PaymentGatewayResult.unknown();
+			}
+		};
 	}
 
 }

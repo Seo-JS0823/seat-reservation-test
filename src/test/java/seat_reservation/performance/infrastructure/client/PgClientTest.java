@@ -132,6 +132,62 @@ public class PgClientTest {
 		assertThat(result.outcome()).isEqualTo(PaymentOutcome.UNKNOWN);
 	}
 	
+	@Test
+	@DisplayName("Inquire: 조회 APPROVED → SUCCEEDED")
+	void inquire_approved() {
+		PaymentGatewayResult result = inquireWith(okJson(
+				"""
+				{"paymentKey":"pk-1","status":"APPROVED"}
+				"""
+		));
+		
+		assertThat(result.outcome()).isEqualTo(PaymentOutcome.SUCCEEDED);
+		assertThat(result.paymentKey()).isEqualTo("pk-1");
+	}
+	
+	@Test
+	@DisplayName("Inquire: 조회 DECLINED → FAILED")
+	void inquire_declined() {
+		PaymentGatewayResult result = inquireWith(okJson(
+				"""
+				{"status":"DECLINED","failureCode":"CARD_DECLINED"}
+				"""
+		));
+		
+		assertThat(result.outcome()).isEqualTo(PaymentOutcome.FAILED);
+		assertThat(result.failureCode()).isEqualTo("CARD_DECLINED");
+	}
+	
+	@Test
+	@DisplayName("Inquire: 조회 404 → FAILED (PG가 주문을 받은 적 없음)")
+	void inquire_notFound_isFailed() {
+		PaymentGatewayResult result = inquireWith(aResponse().withStatus(404));
+		
+		assertThat(result.outcome()).isEqualTo(PaymentOutcome.FAILED);
+		assertThat(result.failureCode()).isEqualTo("PG_ORDER_NOT_FOUND");
+	}
+	
+	@Test
+	@DisplayName("Inquire: 조회 401 → UNKNOWN (조회 거부는 결제 결과가 아님)")
+	void inquire_unauthorized_isUnknown() {
+		PaymentGatewayResult result = inquireWith(aResponse().withStatus(401));
+		
+		assertThat(result.outcome()).isEqualTo(PaymentOutcome.UNKNOWN);
+	}
+	
+	@Test
+	@DisplayName("Inquire: 조회 500 → UNKNOWN (다음 주기에 재시도)")
+	void inquire_serverErrorOrTimeout_inUnknown() {
+		assertThat(inquireWith(aResponse().withStatus(500)).outcome())
+				.isEqualTo(PaymentOutcome.UNKNOWN);
+		
+		assertThat(inquireWith(okJson(
+				"""
+				{"paymentKey":"pk-1","status":"APPROVED"}
+				""").withFixedDelay(2_000)).outcome())
+				.isEqualTo(PaymentOutcome.UNKNOWN);
+	}
+	
 	private void stubConfirm(String orderId, String jsonBody) {
 		pg.stubFor(post(urlEqualTo(CONFIRM_PATH))
 				.withRequestBody(matchingJsonPath("$.orderId", equalTo(orderId)))
@@ -145,5 +201,13 @@ public class PgClientTest {
 				.willReturn(response));
 		
 		return client.confirm(new PaymentConfirmCommand(orderId, 10_000L));
+	}
+	
+	private PaymentGatewayResult inquireWith(ResponseDefinitionBuilder response) {
+		String orderId = UUID.randomUUID().toString();
+		pg.stubFor(get(urlEqualTo("/v1/payments/orders/" + orderId))
+				.willReturn(response));
+		
+		return client.inquire(orderId);
 	}
 }
