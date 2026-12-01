@@ -2,6 +2,7 @@ package seat_reservation.performance.application.service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -88,6 +89,11 @@ public class PaymentService {
 		}
 		
 		return PaymentResponse.of(attempt);
+	}
+	
+	@Transactional(readOnly = true)
+	public List<UUID> findRecoveryTargetIds(LocalDateTime threshold, int batchSize) {
+		return payRepo.findRecoveryTargetIds(threshold, batchSize);
 	}
 	
 }

@@ -1,5 +1,7 @@
 package seat_reservation.performance.domain.repository;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,4 +14,6 @@ public interface PaymentRepository {
 	Optional<Long> findSeatIdById(UUID paymentAttemptId);
 
 	Optional<PaymentAttempt> findByIdWithHold(UUID paymentAttemptId);
+	
+	List<UUID> findRecoveryTargetIds(LocalDateTime threshold, int batchSize);
 }
