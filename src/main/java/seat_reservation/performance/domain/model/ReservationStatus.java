@@ -3,8 +3,8 @@ package seat_reservation.performance.domain.model;
 import java.util.Set;
 
 import seat_reservation.global.domain.StateTransition;
-import seat_reservation.global.exception.BusinessException;
-import seat_reservation.global.exception.CommonError;
+import seat_reservation.performance.domain.exception.ReservationError;
+import seat_reservation.performance.domain.exception.ReservationException;
 
 public enum ReservationStatus implements StateTransition<ReservationStatus> {
 	CONFIRMED,
@@ -15,13 +15,13 @@ public enum ReservationStatus implements StateTransition<ReservationStatus> {
 	@Override
 	public Set<ReservationStatus> allowedNextStatuses() {
 		return switch (this) {
-			case CONFIRMED -> Set.of();
-			case CANCELLED -> Set.of(CONFIRMED);
+			case CONFIRMED -> Set.of(CANCELLED);
+			case CANCELLED -> Set.of();
 		};
 	}
 
 	@Override
 	public RuntimeException invalidTransitionException() {
-		return new BusinessException(CommonError.INTERNAL_SERVER_ERROR);
+		return new ReservationException(ReservationError.INVALID_RESERVATION_STATE);
 	}
 }

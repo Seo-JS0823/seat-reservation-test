@@ -44,7 +44,7 @@ public enum SeatStatus implements StateTransition<SeatStatus> {
 			case AVAILABLE -> Set.of(HELD);
 			case HELD -> Set.of(PAYMENT_PENDING, AVAILABLE);
 			case PAYMENT_PENDING -> Set.of(RESERVED, AVAILABLE);
-			case RESERVED -> Set.of();
+			case RESERVED -> Set.of(AVAILABLE);
 		};
 	}
 

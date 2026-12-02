@@ -142,4 +142,21 @@ public class SessionSeat {
 		this.currentHoldId = null;
 	}
 	
+	// 예약이 취소되어 좌석을 다시 점유 가능한 상태로 만든다.
+	// 예약 확정 때 남아 있던 점유 식별자도 함께 비운다.
+	void cancelReservation(UUID reservationId) {
+		boolean usable = 
+				reservationId == null
+		||  !reservationId.equals(this.currentReservationId)
+		||  !this.status.isReserved();
+		
+		if (usable) {
+			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
+		}
+		
+		this.status = this.status.transitionTo(SeatStatus.AVAILABLE);
+		this.currentReservationId = null;
+		this.currentHoldId = null;
+	}
+	
 }

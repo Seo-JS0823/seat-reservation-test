@@ -2,6 +2,7 @@ package seat_reservation.performance.infrastructure.persistence;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
@@ -53,5 +54,31 @@ public interface JpaReservationRepository extends JpaRepository<Reservation, UUI
 			@Param("confirmedAt") LocalDateTime confirmedAt,
 			@Param("reservationId") UUID reservationId,
 			Limit limit
+	);
+
+	@Query(
+			"""
+			SELECT r.seat.seatId
+			FROM Reservation r
+			WHERE r.reservationId = :reservationId
+				AND r.userId = :userId
+			"""
+	)
+	Optional<Long> findMySeatId(
+			@Param("reservationId") UUID reservationId,
+			@Param("userId") UUID userId
+	);
+
+	@Query(
+			"""
+			SELECT r
+			FROM Reservation r
+			JOIN FETCH r.seat s
+			JOIN FETCH s.session
+			WHERE r.reservationId = :reservationId
+			"""
+	)
+	Optional<Reservation> findByIdWithSession(
+			@Param("reservationId") UUID reservationId
 	);
 }

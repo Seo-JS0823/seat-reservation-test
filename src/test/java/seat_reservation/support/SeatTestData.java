@@ -25,8 +25,14 @@ public class SeatTestData {
 	
 	public record ReservationRow(UUID reservationId, UUID userId, UUID paymentAttemptId, int seatNumber, String grade, long price, String status, LocalDateTime confirmedAt) {}
 	
-	// 공연, 회차, 좌석 (AVAILABLE)을 만들고 좌석 ID를 돌려준다.
+	public record ReservationStateRow(String status, LocalDateTime cancelledAt) {}
+	
 	public long createAvailableSeat() {
+		return createAvailableSeat(TestClock.NOW.plusDays(30));
+	}
+	
+	// 공연, 회차, 좌석 (AVAILABLE)을 만들고 좌석 ID를 돌려준다.
+	public long createAvailableSeat(LocalDateTime sessionStartAt) {
 		long id = newId();
 		
 		jdbc.update(
@@ -40,7 +46,7 @@ public class SeatTestData {
 				"""
 				INSERT INTO seat_reservation.performance_sessions (session_id, performance_id, start_at)
 				VALUES (?, ?, ?)
-				""", id, id, TestClock.NOW.plusDays(30)
+				""", id, id, sessionStartAt
 		);
 		
 		jdbc.update(
@@ -207,6 +213,21 @@ public class SeatTestData {
 						rs.getObject("confirmed_at", LocalDateTime.class)
 				),
 				seatId
+		);
+	}
+	
+	public ReservationStateRow findReservationState(UUID reservationId) {
+		return jdbc.queryForObject(
+				"""
+				SELECT status, cancelled_at
+				FROM seat_reservation.reservations
+				WHERE reservation_id = ?
+				""",
+				(rs, rowNum) -> new ReservationStateRow(
+						rs.getString("status"),
+						rs.getObject("cancelled_at", LocalDateTime.class)
+				),
+				reservationId
 		);
 	}
 	

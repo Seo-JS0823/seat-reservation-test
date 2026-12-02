@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import seat_reservation.performance.domain.exception.PaymentException;
+import seat_reservation.performance.domain.exception.ReservationException;
 import seat_reservation.performance.domain.exception.SeatException;
 
 public class StatusTransitionTest {
@@ -53,10 +54,21 @@ public class StatusTransitionTest {
 		"HELD,            AVAILABLE,       true",
 		"PAYMENT_PENDING, AVAILABLE,       true",    // 결제 실패
 		"PAYMENT_PENDING, HELD,            false",
-		"RESERVED,        AVAILABLE,       false",   // 이중 판매 방지
+		"RESERVED,        AVAILABLE,       true",    // 예약 취소
+		"RESERVED,        HELD,            false"    // 예약 좌석을 바로 다른 점유로 넘기지 않음 (이중 판매 방지)
 	})
 	@DisplayName("SeatStatus 전이 규칙")
 	void seat(SeatStatus from, SeatStatus to, boolean allowed) {
+		assertThat(from.canTransitionTo(to)).isEqualTo(allowed);
+	}
+	
+	@ParameterizedTest(name = "{0} → {1} : {2}")
+	@CsvSource({
+		"CONFIRMED, CANCELLED, true",
+		"CANCELLED, CONFIRMED, false"
+	})
+	@DisplayName("ReservationStatus 전이 규칙")
+	void reservation(ReservationStatus from, ReservationStatus to, boolean allowed) {
 		assertThat(from.canTransitionTo(to)).isEqualTo(allowed);
 	}
 
@@ -67,8 +79,10 @@ public class StatusTransitionTest {
 				.isInstanceOf(PaymentException.class);
 		assertThatThrownBy(() -> HoldStatus.EXPIRED.transitionTo(HoldStatus.ACTIVE))
 				.isInstanceOf(SeatException.class);
-		assertThatThrownBy(() -> SeatStatus.RESERVED.transitionTo(SeatStatus.AVAILABLE))
+		assertThatThrownBy(() -> SeatStatus.RESERVED.transitionTo(SeatStatus.HELD))
 				.isInstanceOf(SeatException.class);
+		assertThatThrownBy(() -> ReservationStatus.CANCELLED.transitionTo(ReservationStatus.CONFIRMED))
+				.isInstanceOf(ReservationException.class);
 		assertThat(PaymentStatus.PENDING.canTransitionTo(null)).isFalse();
 	}
 
@@ -79,5 +93,7 @@ public class StatusTransitionTest {
 		assertThat(PaymentStatus.MANUAL_REVIEW.isTerminal()).isFalse();
 		assertThat(HoldStatus.COMPLETED.isTerminal()).isTrue();
 		assertThat(HoldStatus.PAYMENT_PENDING.isTerminal()).isFalse();
+		assertThat(ReservationStatus.CANCELLED.isTerminal()).isTrue();
+		assertThat(SeatStatus.RESERVED.isTerminal()).isFalse();
 	}
 }

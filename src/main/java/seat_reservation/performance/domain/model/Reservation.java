@@ -1,5 +1,6 @@
 package seat_reservation.performance.domain.model;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -17,6 +18,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import seat_reservation.performance.domain.exception.PaymentError;
 import seat_reservation.performance.domain.exception.PaymentException;
+import seat_reservation.performance.domain.exception.ReservationError;
+import seat_reservation.performance.domain.exception.ReservationException;
 
 @Entity
 @Table(name = "reservations")
@@ -88,5 +91,31 @@ public class Reservation {
 		reservation.confirmedAt = confirmedAt;
 		
 		return reservation;
+	}
+	
+	public boolean cancel(LocalDateTime now, Duration cancelDeadline) {
+		if (this.status == ReservationStatus.CANCELLED) {
+			return false;
+		}
+		
+		if (now == null || cancelDeadline == null) {
+			throw new ReservationException(ReservationError.INVALID_RESERVATION_STATE);
+		}
+		
+		LocalDateTime cancelableUntil = this.seat.getSession().getStartAt().minus(cancelDeadline);
+		
+		if (!now.isBefore(cancelableUntil)) {
+			throw new ReservationException(ReservationError.RESERVATION_CANCEL_DEADLINE_PASSED);
+		}
+		
+		this.status = this.status.transitionTo(ReservationStatus.CANCELLED);
+		this.cancelledAt = now;
+		this.seat.cancelReservation(this.reservationId);
+		
+		return true;
+	}
+	
+	public boolean isOwnerBy(UUID userId) {
+		return userId != null && userId.equals(this.userId);
 	}
 }

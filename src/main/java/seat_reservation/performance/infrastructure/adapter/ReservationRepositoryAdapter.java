@@ -2,6 +2,7 @@ package seat_reservation.performance.infrastructure.adapter;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
@@ -31,5 +32,15 @@ public class ReservationRepositoryAdapter implements ReservationRepository {
 	@Override
 	public List<Reservation> findMyPageAfter(UUID userId, LocalDateTime confirmedAt, UUID reservationId, int limit) {
 		return reservationRepo.findMyPageAfter(userId, confirmedAt, reservationId, Limit.of(limit));
+	}
+
+	@Override
+	public Optional<Long> findMySeatId(UUID reservationId, UUID userId) {
+		return reservationRepo.findMySeatId(reservationId, userId);
+	}
+
+	@Override
+	public Optional<Reservation> findByIdWithSession(UUID reservationId) {
+		return reservationRepo.findByIdWithSession(reservationId);
 	}
 }

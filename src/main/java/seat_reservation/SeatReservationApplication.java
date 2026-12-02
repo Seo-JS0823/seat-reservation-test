@@ -7,11 +7,13 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 import seat_reservation.performance.application.properties.PaymentRecoveryProperties;
 import seat_reservation.performance.application.properties.PgProperties;
+import seat_reservation.performance.application.properties.ReservationProperties;
 import seat_reservation.performance.application.properties.SeatProperties;
 
 @EnableScheduling
 @SpringBootApplication
 @EnableConfigurationProperties({
+	ReservationProperties.class,
 	PaymentRecoveryProperties.class,
 	SeatProperties.class,
 	PgProperties.class
