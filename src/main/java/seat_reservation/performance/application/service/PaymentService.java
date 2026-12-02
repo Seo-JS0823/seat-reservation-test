@@ -99,6 +99,19 @@ public class PaymentService {
 		return attempt.escalateIfOverdue(cutoff);
 	}
 	
+	/**
+	 * 본인 결제만 조회한다.
+	 * 남의 결제는 404로 응답
+	 */
+	@Transactional(readOnly = true)
+	public PaymentResponse getPayment(UUID paymentAttemptId, UUID userId) {
+		PaymentAttempt attempt = payRepo.findByIdWithHold(paymentAttemptId)
+				.filter(found -> found.isOwnerBy(userId))
+				.orElseThrow(() -> new PaymentException(PaymentError.PAYMENT_ATTEMPT_NOT_FOUND));
+		
+		return PaymentResponse.of(attempt);
+	}
+	
 	@Transactional(readOnly = true)
 	public List<UUID> findRecoveryTargetIds(LocalDateTime threshold, int batchSize) {
 		return payRepo.findRecoveryTargetIds(threshold, batchSize);

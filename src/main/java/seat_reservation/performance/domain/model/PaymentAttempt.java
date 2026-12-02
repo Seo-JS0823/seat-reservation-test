@@ -130,6 +130,10 @@ public class PaymentAttempt {
 		return true;
 	}
 	
+	public boolean isOwnerBy(UUID userId) {
+		return userId != null && userId.equals(this.hold.getUserId());
+	}
+	
 	/**
 	 * 수동 확인으로 넘기는데 좌석과 점유는 건드리지 않음
 	 */

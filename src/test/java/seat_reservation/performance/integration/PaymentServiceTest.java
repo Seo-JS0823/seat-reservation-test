@@ -1,6 +1,7 @@
 package seat_reservation.performance.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
 
@@ -18,6 +19,8 @@ import seat_reservation.performance.application.service.PaymentService;
 import seat_reservation.performance.application.service.SessionSeatService;
 import seat_reservation.performance.application.transfer.PaymentGatewayResult;
 import seat_reservation.performance.application.transfer.PaymentResponseStatus;
+import seat_reservation.performance.domain.exception.PaymentError;
+import seat_reservation.performance.domain.exception.PaymentException;
 import seat_reservation.performance.domain.model.PaymentResponse;
 import seat_reservation.support.SeatTestData;
 import seat_reservation.support.SeatTestData.PaymentRow;
@@ -145,5 +148,34 @@ public class PaymentServiceTest {
 		
 		assertThat(testData.findHold(holdId).status()).isEqualTo("PAYMENT_PENDING");
 		assertThat(testData.findSeat(seatId).status()).isEqualTo("PAYMENT_PENDING");
+	}
+	
+	@Test
+	@DisplayName("getPayment: 본인 결제는 현재 상태 조회 (UNKNOWN → PROCESSING, 확정 후 SUCCEEDED)")
+	void get_owner() {
+		paymentService.startPayment(attemptId, holdId, userId, TestClock.NOW);
+		paymentService.completePayment(attemptId, PaymentGatewayResult.unknown());
+
+		assertThat(paymentService.getPayment(attemptId, userId).status())
+				.isEqualTo(PaymentResponseStatus.PROCESSING);
+
+		paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1", 10_000L));
+
+		assertThat(paymentService.getPayment(attemptId, userId).status())
+				.isEqualTo(PaymentResponseStatus.SUCCEEDED);
+	}
+
+	@Test
+	@DisplayName("getPayment: 남의 결제와 없는 결제는 똑같이 PAYMENT_ATTEMPT_NOT_FOUND")
+	void get_otherUserOrMissing_notFound() {
+		paymentService.startPayment(attemptId, holdId, userId, TestClock.NOW);
+
+		assertThatThrownBy(() -> paymentService.getPayment(attemptId, UUID.randomUUID()))
+				.isInstanceOf(PaymentException.class)
+				.extracting("error").isEqualTo(PaymentError.PAYMENT_ATTEMPT_NOT_FOUND);
+
+		assertThatThrownBy(() -> paymentService.getPayment(UUID.randomUUID(), userId))
+				.isInstanceOf(PaymentException.class)
+				.extracting("error").isEqualTo(PaymentError.PAYMENT_ATTEMPT_NOT_FOUND);
 	}
 }
