@@ -3,6 +3,7 @@ package seat_reservation.performance.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -24,6 +25,7 @@ import seat_reservation.performance.domain.exception.PaymentException;
 import seat_reservation.performance.domain.model.PaymentResponse;
 import seat_reservation.support.SeatTestData;
 import seat_reservation.support.SeatTestData.PaymentRow;
+import seat_reservation.support.SeatTestData.ReservationRow;
 import seat_reservation.support.SeatTestData.SeatRow;
 
 @IntegrationTest
@@ -91,7 +93,22 @@ public class PaymentServiceTest {
 		
 		assertThat(testData.findHold(holdId).status()).isEqualTo("COMPLETED");
 		assertThat(testData.findSeat(seatId).status()).isEqualTo("RESERVED");
-		assertThat(testData.findCurrentReservationId(seatId)).isNotNull();
+		
+		// assertThat(testData.findCurrentReservationId(seatId)).isNotNull();
+		
+		// 예약: 1건, 예약자 = 점유한 식별자, 확정 당시 좌석 정보 스냅샷
+		List<ReservationRow> reservations = testData.findReservations(seatId);
+		assertThat(reservations).hasSize(1);
+		
+		ReservationRow r = reservations.get(0);
+		assertThat(r.reservationId()).isEqualTo(testData.findCurrentReservationId(seatId));
+		assertThat(r.userId()).isEqualTo(userId);
+		assertThat(r.paymentAttemptId()).isEqualTo(attemptId);
+		assertThat(r.seatNumber()).isEqualTo(1);
+		assertThat(r.grade()).isEqualTo("VIP");
+		assertThat(r.price()).isEqualTo(10_000L);
+		assertThat(r.status()).isEqualTo("CONFIRMED");
+		assertThat(r.confirmedAt()).isEqualTo(TestClock.NOW);
 	}
 	
 	@Test
@@ -111,7 +128,7 @@ public class PaymentServiceTest {
 		
 		assertThat(testData.findHold(holdId).status()).isEqualTo("PAYMENT_PENDING");
 		assertThat(testData.findSeat(seatId).status()).isEqualTo("PAYMENT_PENDING");
-		assertThat(testData.findCurrentReservationId(seatId)).isNull();
+		assertThat(testData.findReservations(seatId)).isEmpty();
 	}
 	
 	@Test

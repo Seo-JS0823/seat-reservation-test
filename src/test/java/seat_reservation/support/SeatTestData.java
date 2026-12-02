@@ -23,6 +23,8 @@ public class SeatTestData {
 	
 	public record PaymentRow(String status, long amount, LocalDateTime resolvedAt, String failureReason, String externalReference) {}
 	
+	public record ReservationRow(UUID reservationId, UUID userId, UUID paymentAttemptId, int seatNumber, String grade, long price, String status, LocalDateTime confirmedAt) {}
+	
 	// 공연, 회차, 좌석 (AVAILABLE)을 만들고 좌석 ID를 돌려준다.
 	public long createAvailableSeat() {
 		long id = newId();
@@ -64,6 +66,12 @@ public class SeatTestData {
 	}
 	
 	public void deleteSeat(long seatId) {
+		jdbc.update(
+				"""
+				DELETE FROM seat_reservation.reservations WHERE seat_id = ?
+				""", seatId
+		);
+		
 		jdbc.update(
 				"""
 				DELETE FROM seat_reservation.payment_attempts
@@ -169,6 +177,36 @@ public class SeatTestData {
 				"""
 				SELECT count(*) FROM seat_reservation.payment_attempts WHERE hold_id = ?
 				""", Long.class, holdId
+		);
+	}
+	
+	public List<ReservationRow> findReservations(long seatId){
+		return jdbc.query(
+				"""
+				SELECT
+						reservation_id,
+						user_id,
+						payment_attempt_id,
+						seat_number_snapshot,
+						grade_snapshot,
+						price_snapshot,
+						status,
+						confirmed_at
+				FROM
+						seat_reservation.reservations
+				WHERE seat_id = ?
+				""",
+				(rs, rowNum) -> new ReservationRow(
+						rs.getObject("reservation_id", UUID.class),
+						rs.getObject("user_id", UUID.class),
+						rs.getObject("payment_attempt_id", UUID.class),
+						rs.getInt("seat_number_snapshot"),
+						rs.getString("grade_snapshot"),
+						rs.getLong("price_snapshot"),
+						rs.getString("status"),
+						rs.getObject("confirmed_at", LocalDateTime.class)
+				),
+				seatId
 		);
 	}
 	

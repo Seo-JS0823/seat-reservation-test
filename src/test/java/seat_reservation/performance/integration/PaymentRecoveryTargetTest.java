@@ -35,6 +35,7 @@ public class PaymentRecoveryTargetTest {
 	
 	private static final LocalDateTime THRESHOLD = TestClock.NOW.minusMinutes(1);
 	private static final int LARGE_BATCH = 1000;
+	private final UUID userId = UUID.randomUUID();
 	
 	private final List<Long> seatIds = new ArrayList<>();
 	

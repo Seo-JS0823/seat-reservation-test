@@ -1,6 +1,8 @@
 package seat_reservation.performance.infrastructure.client;
 
 import java.net.http.HttpClient;
+import java.time.Clock;
+import java.time.LocalDateTime;
 
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;

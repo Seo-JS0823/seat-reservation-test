@@ -24,8 +24,8 @@ test-data:
   
 seat:
   hold:
-    ttl: 1m
-    expiration-interval: 1s
+    ttl: 5m
+    expiration-interval: 1m
     expiration-batch-size: 100
     
 logging:

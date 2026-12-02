@@ -70,9 +70,13 @@ public class PaymentAttempt {
 		return paymentAttempt;
 	}
 	
-	public void success(String paymentKey, Long approvedAmount, UUID reservationId, LocalDateTime resolvedAt) {
+	/**
+	 * @return SUCCEEDED가 되었으면 true
+	 *         (성공했거나 금액 불일치로 MANUAL_REVIEW가 되면 false → 예약을 만들지 않음) 
+	 */
+	public boolean success(String paymentKey, Long approvedAmount, UUID reservationId, LocalDateTime resolvedAt) {
 		if (this.status == PaymentStatus.SUCCEEDED) {
-			return;
+			return false;
 		}
 		
 		if (paymentKey == null || paymentKey.isBlank()) {
@@ -83,13 +87,14 @@ public class PaymentAttempt {
 		// 돈은 빠졌을 수 있으므로 좌석은 유지하고 수동 확인 상태로 넘긴다
 		if (!this.amount.equals(approvedAmount)) {
 			holdForReview(paymentKey, "AMOUNT_MISMATCH");
-			return;
+			return false;
 		}
 		
 		this.status = this.status.transitionTo(PaymentStatus.SUCCEEDED);
 		this.externalReference = paymentKey;
 		this.resolvedAt = resolvedAt;
 		this.hold.successPayment(reservationId, resolvedAt);
+		return true;
 	}
 
 	public void failed(String failureCode, LocalDateTime resolvedAt) {
@@ -132,6 +137,10 @@ public class PaymentAttempt {
 	
 	public boolean isOwnerBy(UUID userId) {
 		return userId != null && userId.equals(this.hold.getUserId());
+	}
+	
+	public SessionSeat getSeat() {
+		return this.hold.getSeat();
 	}
 	
 	/**

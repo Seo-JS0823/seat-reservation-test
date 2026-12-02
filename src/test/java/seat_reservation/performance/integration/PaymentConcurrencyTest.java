@@ -83,6 +83,7 @@ public class PaymentConcurrencyTest {
 		assertThat(testData.findPayment(attemptId).status()).isEqualTo("SUCCEEDED");
 		assertThat(testData.findHold(holdId).status()).isEqualTo("COMPLETED");
 		assertThat(testData.findSeat(seatId).status()).isEqualTo("RESERVED");
+		assertThat(testData.findReservations(seatId)).hasSize(1);
 	}
 
 	@RepeatedTest(20)

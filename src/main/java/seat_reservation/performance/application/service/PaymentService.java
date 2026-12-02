@@ -18,8 +18,11 @@ import seat_reservation.performance.domain.exception.SeatException;
 import seat_reservation.performance.domain.model.PaymentAttempt;
 import seat_reservation.performance.domain.model.PaymentResponse;
 import seat_reservation.performance.domain.model.PaymentStatus;
+import seat_reservation.performance.domain.model.Reservation;
 import seat_reservation.performance.domain.model.SeatHold;
+import seat_reservation.performance.domain.model.SessionSeat;
 import seat_reservation.performance.domain.repository.PaymentRepository;
+import seat_reservation.performance.domain.repository.ReservationRepository;
 import seat_reservation.performance.domain.repository.SeatRepository;
 import seat_reservation.performance.infrastructure.client.PaymentResults.PaymentStartResult;
 
@@ -31,6 +34,8 @@ public class PaymentService {
 	private final SeatRepository seatRepo;
 	
 	private final PaymentRepository payRepo;
+	
+	private final ReservationRepository reservationRepo;
 	
 	private final Clock clock;
 	
@@ -66,13 +71,21 @@ public class PaymentService {
 		
 		switch (paymentGatewayResult.outcome()) {
 			case SUCCEEDED -> {
-				UUID reservationId = UUID.randomUUID(); // 임시
-				attempt.success(
+				UUID reservationId = UUID.randomUUID();
+				
+				boolean confirmed = attempt.success(
 						paymentGatewayResult.paymentKey(),
 						paymentGatewayResult.approvedAmount(),
 						reservationId,
 						now
 				);
+				
+				// 호출 시 SUCCEEDED가 된 경우에만 예약 생성
+				// 이미 성공 = 예약 있음
+				// 금액 불일치 = MANUAL_REVIEW
+				if (confirmed) {
+					reservationRepo.save(Reservation.confirm(reservationId, attempt, now));
+				}
 				
 				if (attempt.getStatus() == PaymentStatus.MANUAL_REVIEW) {
 					log.warn(

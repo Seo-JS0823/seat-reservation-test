@@ -15,7 +15,6 @@ import lombok.RequiredArgsConstructor;
 import seat_reservation.performance.application.service.SessionSeatService;
 import seat_reservation.performance.application.transfer.SessionSeatHold;
 import seat_reservation.performance.application.transfer.SessionSeatInfo;
-import seat_reservation.performance.application.usecase.PaymentUsecase;
 import seat_reservation.performance.application.usecase.SeatHoldUsecase;
 import seat_reservation.performance.presentation.request.SeatHoldRequests.SeatCancelRequest;
 import seat_reservation.performance.presentation.request.SeatHoldRequests.SeatHoldRequest;
@@ -28,8 +27,6 @@ public class SessionSeatAPI {
 	private final SessionSeatService sessionSeatService;
 	
 	private final SeatHoldUsecase seatHoldUsecase;
-	
-	private final PaymentUsecase paymentUsecase;
 	
 	// 회차별 좌석 목록 조회
 	@GetMapping("/{sessionId}")

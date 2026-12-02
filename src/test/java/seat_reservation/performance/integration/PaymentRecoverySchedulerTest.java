@@ -36,6 +36,7 @@ import seat_reservation.performance.application.service.SessionSeatService;
 import seat_reservation.performance.infrastructure.client.PgClient;
 import seat_reservation.support.SeatTestData;
 import seat_reservation.support.SeatTestData.PaymentRow;
+import seat_reservation.support.SeatTestData.ReservationRow;
 
 @IntegrationTest
 @Execution(ExecutionMode.CONCURRENT)
@@ -108,6 +109,11 @@ public class PaymentRecoverySchedulerTest {
 		assertThat(pay.externalReference()).isEqualTo("pk-1");
 		assertThat(testData.findHold(holdId).status()).isEqualTo("COMPLETED");
 		assertThat(testData.findSeat(seatId).status()).isEqualTo("RESERVED");
+		
+		// 스케줄러에는 사용자 정보가 없어도 예약자는 점유의 주인 검증
+		assertThat(testData.findReservations(seatId))
+				.singleElement()
+				.extracting(ReservationRow::userId).isEqualTo(userId);
 	}
 
 	@Test
