@@ -17,7 +17,7 @@ public class StatusTransitionTest {
 	@CsvSource({
 		"PENDING,       SUCCEEDED,     true",
 		"PENDING,       UNKNOWN,       true",
-		"PENDING,       MANUAL_REVIEW, false",   // 조회 한 번은 실패해야 수동 확인
+		"PENDING,       MANUAL_REVIEW, true",   // 조회 한 번은 실패해야 수동 확인
 		"UNKNOWN,       SUCCEEDED,     true",    // 늦게 온 성공
 		"UNKNOWN,       MANUAL_REVIEW, true",
 		"UNKNOWN,       UNKNOWN,       false",   // 같은 상태는 전이가 아님

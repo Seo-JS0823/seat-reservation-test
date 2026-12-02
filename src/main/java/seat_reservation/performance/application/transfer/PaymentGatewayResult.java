@@ -3,13 +3,15 @@ package seat_reservation.performance.application.transfer;
 public record PaymentGatewayResult(
 		PaymentOutcome outcome,
 		String paymentKey,
+		Long approvedAmount,
 		String failureCode
 ) {
 
-	public static PaymentGatewayResult succeeded(String paymentKey) {
+	public static PaymentGatewayResult succeeded(String paymentKey, Long approvedAmount) {
 		return new PaymentGatewayResult(
 				PaymentOutcome.SUCCEEDED,
 				paymentKey,
+				approvedAmount,
 				null
 		);
 	}
@@ -18,6 +20,7 @@ public record PaymentGatewayResult(
 		return new PaymentGatewayResult(
 				PaymentOutcome.FAILED,
 				null,
+				null,
 				failureCode
 		);
 	}
@@ -25,6 +28,7 @@ public record PaymentGatewayResult(
 	public static PaymentGatewayResult unknown() {
 		return new PaymentGatewayResult(
 				PaymentOutcome.UNKNOWN,
+				null,
 				null,
 				null
 		);

@@ -64,9 +64,9 @@ public class PaymentConcurrencyTest {
 
 		try (StartLine line = new StartLine()) {
 			Future<PaymentResponse> a = line.submit(() ->
-					paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1")));
+					paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1", 10_000L)));
 			Future<PaymentResponse> b = line.submit(() ->
-					paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1")));
+					paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1", 10_000L)));
 			line.go();
 			first = Outcome.of(a);
 			second = Outcome.of(b);
@@ -94,7 +94,7 @@ public class PaymentConcurrencyTest {
 
 		try (StartLine line = new StartLine()) {
 			Future<PaymentResponse> a = line.submit(() ->
-					paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1")));
+					paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1", 10_000L)));
 			Future<PaymentResponse> b = line.submit(() ->
 					paymentService.completePayment(attemptId, PaymentGatewayResult.failed("CARD_LIMIT")));
 			line.go();

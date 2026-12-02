@@ -137,7 +137,18 @@ public class PgClient implements PaymentGateway {
 		}
 		
 		return switch (response.status()) {
-			case "APPROVED" -> PaymentGatewayResult.succeeded(response.paymentKey());
+			case "APPROVED" -> {
+				// 승인인데 결제 결과 응답에 금액이 없으면 검증할 수 없음
+				// 깨진 응답으로 보고 UNKNOWN 처리
+				if (response.amount() == null) {
+					log.warn(
+							"[PG] approved without amount orderId={}",
+							orderId
+					);
+					yield PaymentGatewayResult.unknown();
+				}
+				yield PaymentGatewayResult.succeeded(response.paymentKey(), response.amount());
+			}
 			case "DECLINED" -> PaymentGatewayResult.failed(response.failureCode());
 			default -> {
 				log.warn(

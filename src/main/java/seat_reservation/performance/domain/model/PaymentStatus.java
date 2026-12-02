@@ -23,7 +23,7 @@ public enum PaymentStatus implements StateTransition<PaymentStatus> {
 	@Override
 	public Set<PaymentStatus> allowedNextStatuses() {
 		return switch (this) {
-			case PENDING -> Set.of(SUCCEEDED, FAILED, UNKNOWN);
+			case PENDING -> Set.of(SUCCEEDED, FAILED, UNKNOWN, MANUAL_REVIEW);
 			case UNKNOWN -> Set.of(SUCCEEDED, FAILED, MANUAL_REVIEW);
 			case MANUAL_REVIEW -> Set.of(SUCCEEDED, FAILED);
 			case SUCCEEDED, FAILED -> Set.of();

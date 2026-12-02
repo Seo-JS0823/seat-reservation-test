@@ -51,7 +51,7 @@ public class PaymentRecoveryTargetTest {
 		UUID recentPending = startedAt(TestClock.NOW.minusSeconds(30));
 
 		UUID oldSucceeded = startedAt(old);
-		paymentService.completePayment(oldSucceeded, PaymentGatewayResult.succeeded("pk-1"));
+		paymentService.completePayment(oldSucceeded, PaymentGatewayResult.succeeded("pk-1", 10_000L));
 		
 		UUID oldFailed = startedAt(old);
 		paymentService.completePayment(oldFailed, PaymentGatewayResult.failed("CARD_LIMIT"));

@@ -32,7 +32,7 @@ public class PaymentAttemptTest {
 		UUID reservationId = UUID.randomUUID();
 		LocalDateTime resolvedAt = TestClock.NOW.plusSeconds(3);
 		
-		f.attempt().success("pk-1", reservationId, resolvedAt);
+		f.attempt().success("pk-1", PaymentFixture.PRICE, reservationId, resolvedAt);
 		
 		// attempt
 		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
@@ -77,8 +77,8 @@ public class PaymentAttemptTest {
 		UUID firstReservationId = UUID.randomUUID();
 		LocalDateTime firstAt = TestClock.NOW.plusSeconds(3);
 		
-		f.attempt().success("pk-1", firstReservationId, firstAt);
-		f.attempt().success("pk-2", firstReservationId, firstAt);
+		f.attempt().success("pk-1", PaymentFixture.PRICE, firstReservationId, firstAt);
+		f.attempt().success("pk-2", PaymentFixture.PRICE, firstReservationId, firstAt);
 		
 		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
 		assertThat(f.attempt().getExternalReference()).isEqualTo("pk-1");
@@ -106,7 +106,7 @@ public class PaymentAttemptTest {
 	void failed_afterSuccess_throws() {
 		PaymentFixture f = PaymentFixture.paymentPending();
 		UUID reservationId = UUID.randomUUID();
-		f.attempt().success("pk-1", reservationId, TestClock.NOW.plusSeconds(3));
+		f.attempt().success("pk-1", PaymentFixture.PRICE, reservationId, TestClock.NOW.plusSeconds(3));
 		
 		assertThatThrownBy(() -> f.attempt().failed("DECLINED", TestClock.NOW.plusSeconds(10)))
 				.isInstanceOf(PaymentException.class);
@@ -125,7 +125,7 @@ public class PaymentAttemptTest {
 		PaymentFixture f = PaymentFixture.paymentPending();
 		f.attempt().failed("DECLINED", TestClock.NOW.plusSeconds(3));
 
-		assertThatThrownBy(() -> f.attempt().success("pk-1", UUID.randomUUID(), TestClock.NOW.plusSeconds(10)))
+		assertThatThrownBy(() -> f.attempt().success("pk-1", PaymentFixture.PRICE, UUID.randomUUID(), TestClock.NOW.plusSeconds(10)))
 				.isInstanceOf(PaymentException.class);
 
 		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.FAILED);
@@ -148,7 +148,7 @@ public class PaymentAttemptTest {
 
 		// SUCCEEDED → markUnknown 무시
 		PaymentFixture succeeded = PaymentFixture.paymentPending();
-		succeeded.attempt().success("pk-1", UUID.randomUUID(), TestClock.NOW.plusSeconds(3));
+		succeeded.attempt().success("pk-1", PaymentFixture.PRICE, UUID.randomUUID(), TestClock.NOW.plusSeconds(3));
 		succeeded.attempt().markUnknown();
 		
 		assertThat(succeeded.attempt().getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
@@ -160,7 +160,7 @@ public class PaymentAttemptTest {
 		PaymentFixture f = PaymentFixture.paymentPending();
 		f.attempt().markUnknown();
 		
-		f.attempt().success("pk-1", UUID.randomUUID(), TestClock.NOW.plusSeconds(30));
+		f.attempt().success("pk-1", PaymentFixture.PRICE, UUID.randomUUID(), TestClock.NOW.plusSeconds(30));
 		
 		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
 		assertThat(f.hold().getStatus()).isEqualTo(HoldStatus.COMPLETED);
@@ -178,5 +178,67 @@ public class PaymentAttemptTest {
 		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.FAILED);
 		assertThat(f.hold().getStatus()).isEqualTo(HoldStatus.PAYMENT_FAILED);
 		assertThat(f.seat().getStatus()).isEqualTo(SeatStatus.AVAILABLE);
+	}
+	
+	@Test
+	@DisplayName("금액 불일치: MANUAL_REVIEW, paymentKey와 사유 기록, 좌석/점유는 그대로")
+	void success_amountMismatch_holdsForReview() {
+		PaymentFixture f = PaymentFixture.paymentPending();
+
+		f.attempt().success("pk-1", PaymentFixture.PRICE + 1, UUID.randomUUID(), TestClock.NOW.plusSeconds(3));
+
+		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.MANUAL_REVIEW);
+		assertThat(f.attempt().getExternalReference()).isEqualTo("pk-1");
+		assertThat(f.attempt().getFailureReason()).isEqualTo("AMOUNT_MISMATCH");
+		assertThat(f.attempt().getResolvedAt()).isNull();
+		assertThat(f.hold().getStatus()).isEqualTo(HoldStatus.PAYMENT_PENDING);
+		assertThat(f.seat().getStatus()).isEqualTo(SeatStatus.PAYMENT_PENDING);
+	}
+
+	@Test
+	@DisplayName("금액 불일치: 같은 응답이 다시 와도 예외 없이 MANUAL_REVIEW 유지")
+	void success_amountMismatch_idempotent() {
+		PaymentFixture f = PaymentFixture.paymentPending();
+
+		f.attempt().success("pk-1", PaymentFixture.PRICE + 1, UUID.randomUUID(), TestClock.NOW.plusSeconds(3));
+		f.attempt().success("pk-1", PaymentFixture.PRICE + 1, UUID.randomUUID(), TestClock.NOW.plusSeconds(10));
+
+		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.MANUAL_REVIEW);
+	}
+
+	@Test
+	@DisplayName("금액 불일치: 이미 FAILED면 모순 → 예외")
+	void success_amountMismatch_afterFailed_throws() {
+		PaymentFixture f = PaymentFixture.paymentPending();
+		f.attempt().failed("DECLINED", TestClock.NOW.plusSeconds(3));
+
+		assertThatThrownBy(() -> f.attempt().success("pk-1", PaymentFixture.PRICE + 1, UUID.randomUUID(), TestClock.NOW.plusSeconds(10)))
+				.isInstanceOf(PaymentException.class);
+		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.FAILED);
+	}
+
+	@Test
+	@DisplayName("escalate: PENDING은 기한이 지나도 올리지 않음 (UNKNOWN 전용)")
+	void escalate_pending_ignored() {
+		PaymentFixture f = PaymentFixture.paymentPending();
+
+		boolean escalated = f.attempt().escalateIfOverdue(TestClock.NOW.plusMinutes(1));
+
+		assertThat(escalated).isFalse();
+		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.PENDING);
+	}
+
+	@Test
+	@DisplayName("escalate: 기한 지난 UNKNOWN → MANUAL_REVIEW, 사유 RECOVERY_TIMEOUT")
+	void escalate_unknown_overdue() {
+		PaymentFixture f = PaymentFixture.paymentPending();
+		f.attempt().markUnknown();
+
+		boolean escalated = f.attempt().escalateIfOverdue(TestClock.NOW.plusMinutes(1));
+
+		assertThat(escalated).isTrue();
+		assertThat(f.attempt().getStatus()).isEqualTo(PaymentStatus.MANUAL_REVIEW);
+		assertThat(f.attempt().getFailureReason()).isEqualTo("RECOVERY_TIMEOUT");
+		assertThat(f.seat().getStatus()).isEqualTo(SeatStatus.PAYMENT_PENDING);
 	}
 }

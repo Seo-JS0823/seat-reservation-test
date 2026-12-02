@@ -97,7 +97,7 @@ public class PaymentRecoverySchedulerTest {
 	@DisplayName("조회 결과 승인 → SUCCEEDED, 좌석 RESERVED")
 	void inquireApproved_reserves() {
 		stubInquire(okJson("""
-				{"paymentKey":"pk-1","status":"APPROVED"}
+				{"paymentKey":"pk-1","status":"APPROVED","amount":10000}
 				"""));
 
 		RecoveryOutcome resolved = scheduler.recover(attemptId);
@@ -182,7 +182,7 @@ public class PaymentRecoverySchedulerTest {
 			paymentService.startPayment(staleAttemptId, staleHoldId, userId, stale);
 			pg.stubFor(get(urlEqualTo("/v1/payments/orders/" + staleAttemptId))
 					.willReturn(okJson("""
-							{"paymentKey":"pk-late","status":"APPROVED"}
+							{"paymentKey":"pk-late","status":"APPROVED","amount":10000}
 							""")));
 
 			RecoveryOutcome outcome = scheduler.recover(staleAttemptId);

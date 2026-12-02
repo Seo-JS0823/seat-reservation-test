@@ -70,13 +70,20 @@ public class PaymentAttempt {
 		return paymentAttempt;
 	}
 	
-	public void success(String paymentKey, UUID reservationId, LocalDateTime resolvedAt) {
+	public void success(String paymentKey, Long approvedAmount, UUID reservationId, LocalDateTime resolvedAt) {
 		if (this.status == PaymentStatus.SUCCEEDED) {
 			return;
 		}
 		
 		if (paymentKey == null || paymentKey.isBlank()) {
 			throw new PaymentException(PaymentError.INVALID_PAYMENT_CONFIRM);
+		}
+		
+		// 승인 금액이 요청 금액과 다르면 확정하지 않음
+		// 돈은 빠졌을 수 있으므로 좌석은 유지하고 수동 확인 상태로 넘긴다
+		if (!this.amount.equals(approvedAmount)) {
+			holdForReview(paymentKey, "AMOUNT_MISMATCH");
+			return;
 		}
 		
 		this.status = this.status.transitionTo(PaymentStatus.SUCCEEDED);
@@ -110,7 +117,7 @@ public class PaymentAttempt {
 	 * UNKNOWN 상태에서만 가능한 MANUAL_REVIEW 상태 전환
 	 */
 	public boolean escalateIfOverdue(LocalDateTime cutoff) {
-		if (!this.status.canTransitionTo(PaymentStatus.MANUAL_REVIEW)) {
+		if (this.status != PaymentStatus.UNKNOWN) {
 			return false;
 		}
 		
@@ -118,7 +125,20 @@ public class PaymentAttempt {
 			return false;
 		}
 		
-		this.status = PaymentStatus.MANUAL_REVIEW;
+		this.status = this.status.transitionTo(PaymentStatus.MANUAL_REVIEW);
+		this.failureReason = "RECOVERY_TIMEOUT";
 		return true;
+	}
+	
+	/**
+	 * 수동 확인으로 넘기는데 좌석과 점유는 건드리지 않음
+	 */
+	private void holdForReview(String paymentKey, String reason) {
+		if (this.status != PaymentStatus.MANUAL_REVIEW) {
+			this.status = this.status.transitionTo(PaymentStatus.MANUAL_REVIEW);
+		}
+		
+		this.externalReference = paymentKey;
+		this.failureReason = reason;
 	}
 }

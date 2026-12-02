@@ -77,7 +77,7 @@ public class PaymentServiceTest {
 	void complete_succeeded() {
 		paymentService.startPayment(attemptId, holdId, userId, TestClock.NOW);
 		
-		PaymentResponse res = paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1"));
+		PaymentResponse res = paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1", 10_000L));
 		
 		assertThat(res.status()).isEqualTo(PaymentResponseStatus.SUCCEEDED);
 		
@@ -89,6 +89,26 @@ public class PaymentServiceTest {
 		assertThat(testData.findHold(holdId).status()).isEqualTo("COMPLETED");
 		assertThat(testData.findSeat(seatId).status()).isEqualTo("RESERVED");
 		assertThat(testData.findCurrentReservationId(seatId)).isNotNull();
+	}
+	
+	@Test
+	@DisplayName("completePayment(SUCCEEDED, 금액 불일치): MANUAL_REVIEW, 좌석 PAYMENT_PENDING 유지, 응답 PROCESSING")
+	void complete_amountMismatch() {
+		paymentService.startPayment(attemptId, holdId, userId, TestClock.NOW);
+		
+		PaymentResponse res = paymentService.completePayment(attemptId, PaymentGatewayResult.succeeded("pk-1", 9_000L));
+		
+		assertThat(res.status()).isEqualTo(PaymentResponseStatus.PROCESSING);
+		
+		PaymentRow pay = testData.findPayment(attemptId);
+		assertThat(pay.status()).isEqualTo("MANUAL_REVIEW");
+		assertThat(pay.failureReason()).isEqualTo("AMOUNT_MISMATCH");
+		assertThat(pay.externalReference()).isEqualTo("pk-1");
+		assertThat(pay.resolvedAt()).isNull();
+		
+		assertThat(testData.findHold(holdId).status()).isEqualTo("PAYMENT_PENDING");
+		assertThat(testData.findSeat(seatId).status()).isEqualTo("PAYMENT_PENDING");
+		assertThat(testData.findCurrentReservationId(seatId)).isNull();
 	}
 	
 	@Test

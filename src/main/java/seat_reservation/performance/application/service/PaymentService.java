@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import seat_reservation.performance.application.transfer.PaymentGatewayResult;
 import seat_reservation.performance.domain.exception.PaymentError;
 import seat_reservation.performance.domain.exception.PaymentException;
@@ -16,11 +17,13 @@ import seat_reservation.performance.domain.exception.SeatError;
 import seat_reservation.performance.domain.exception.SeatException;
 import seat_reservation.performance.domain.model.PaymentAttempt;
 import seat_reservation.performance.domain.model.PaymentResponse;
+import seat_reservation.performance.domain.model.PaymentStatus;
 import seat_reservation.performance.domain.model.SeatHold;
 import seat_reservation.performance.domain.repository.PaymentRepository;
 import seat_reservation.performance.domain.repository.SeatRepository;
 import seat_reservation.performance.infrastructure.client.PaymentResults.PaymentStartResult;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
@@ -64,7 +67,19 @@ public class PaymentService {
 		switch (paymentGatewayResult.outcome()) {
 			case SUCCEEDED -> {
 				UUID reservationId = UUID.randomUUID(); // 임시
-				attempt.success(paymentGatewayResult.paymentKey(), reservationId, now);
+				attempt.success(
+						paymentGatewayResult.paymentKey(),
+						paymentGatewayResult.approvedAmount(),
+						reservationId,
+						now
+				);
+				
+				if (attempt.getStatus() == PaymentStatus.MANUAL_REVIEW) {
+					log.warn(
+							"[PaymentService]: 승인 금액 불일치, 관리자 확인 필요. paymentAttemptId={} requested={} approved={}",
+							paymentAttemptId, attempt.getAmount(), paymentGatewayResult.approvedAmount()
+					);
+				}
 			}
 			case FAILED -> attempt.failed(paymentGatewayResult.failureCode(), now);
 			case UNKNOWN -> attempt.markUnknown();

@@ -55,6 +55,7 @@ public class PgClientTest {
 
 		assertThat(result.outcome()).isEqualTo(PaymentOutcome.SUCCEEDED);
 		assertThat(result.paymentKey()).isEqualTo("pk-1");
+		assertThat(result.approvedAmount()).isEqualTo(10_000L);
 
 		// PG에 보낸 요청 확인
 		pg.verify(1, postRequestedFor(urlEqualTo(CONFIRM_PATH))
@@ -133,16 +134,29 @@ public class PgClientTest {
 	}
 	
 	@Test
-	@DisplayName("Inquire: 조회 APPROVED → SUCCEEDED")
-	void inquire_approved() {
-		PaymentGatewayResult result = inquireWith(okJson(
+	@DisplayName("Payload: APPROVED 인데 amount 없음 → 검증 불가, UNKNOWN 처리")
+	void approvedWithoutAmount_isUnknown() {
+		PaymentGatewayResult result = confirmWith(okJson(
 				"""
 				{"paymentKey":"pk-1","status":"APPROVED"}
 				"""
 		));
 		
+		assertThat(result.outcome()).isEqualTo(PaymentOutcome.UNKNOWN);
+	}
+	
+	@Test
+	@DisplayName("Inquire: 조회 APPROVED → SUCCEEDED")
+	void inquire_approved() {
+		PaymentGatewayResult result = inquireWith(okJson(
+				"""
+				{"paymentKey":"pk-1","status":"APPROVED","amount":10000}
+				"""
+		));
+		
 		assertThat(result.outcome()).isEqualTo(PaymentOutcome.SUCCEEDED);
 		assertThat(result.paymentKey()).isEqualTo("pk-1");
+		assertThat(result.approvedAmount()).isEqualTo(10_000L);
 	}
 	
 	@Test
