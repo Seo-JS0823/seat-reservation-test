@@ -210,6 +210,56 @@ public class SeatTestData {
 		);
 	}
 	
+	// 좌석에 CONFIRMED 예약을 바로 만든다 (점유 COMPLETED → 결제 SUCCEEDED → 예약)
+	// 확정 시각을 임의로 정해야 하는 조회 테스트용
+	public UUID createReservation(long seatId, UUID userId, LocalDateTime confirmedAt) {
+		UUID holdId = UUID.randomUUID();
+		UUID attemptId = UUID.randomUUID();
+		UUID reservationId = UUID.randomUUID();
+		
+		jdbc.update(
+				"""
+				INSERT INTO seat_reservation.seat_holds (hold_id, seat_id, user_id, status, held_at, expires_at, ended_at)
+				VALUES (?, ?, ?, 'COMPLETED', ?, ?, ?)
+				""",
+				holdId, seatId, userId,
+				confirmedAt.minusMinutes(1),
+				confirmedAt.plusMinutes(4),
+				confirmedAt
+		);
+		
+		jdbc.update(
+				"""
+				INSERT INTO seat_reservation.payment_attempts (payment_attempt_id, hold_id, amount, status, requested_at, resolved_at)
+				VALUES (?, ?, 10000, 'SUCCEEDED', ?, ?)
+				""",
+				attemptId,
+				holdId,
+				confirmedAt,
+				confirmedAt
+		);
+		
+		jdbc.update(
+				"""
+				INSERT INTO seat_reservation.reservations(
+					reservation_id,
+					seat_id,
+					user_id,
+					payment_attempt_id,
+				  seat_number_snapshot,
+				  grade_snapshot,
+				  price_snapshot,
+				  status,
+				  confirmed_at
+				)
+				VALUES (?, ?, ?, ?, 1, 'VIP', 10000, 'CONFIRMED', ?)
+				""",
+				reservationId, seatId, userId, attemptId, confirmedAt
+		);
+		
+		return reservationId;
+	}
+	
 	private static long newId() {
 		return ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
 	}

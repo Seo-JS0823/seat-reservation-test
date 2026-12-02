@@ -1,5 +1,10 @@
 package seat_reservation.performance.infrastructure.adapter;
 
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 
 import lombok.RequiredArgsConstructor;
@@ -16,5 +21,15 @@ public class ReservationRepositoryAdapter implements ReservationRepository {
 	@Override
 	public Reservation save(Reservation reservation) {
 		return reservationRepo.save(reservation);
+	}
+
+	@Override
+	public List<Reservation> findMyFirstPage(UUID userId, int limit) {
+		return reservationRepo.findMyFirstPage(userId, Limit.of(limit));
+	}
+
+	@Override
+	public List<Reservation> findMyPageAfter(UUID userId, LocalDateTime confirmedAt, UUID reservationId, int limit) {
+		return reservationRepo.findMyPageAfter(userId, confirmedAt, reservationId, Limit.of(limit));
 	}
 }
