@@ -10,7 +10,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record PaymentRecoveryProperties(
 		Duration interval,
 		Duration gracePeriod,
-		Integer batchSize
+		Integer batchSize,
+		Duration giveUpAfter
 ) {
 	
 	private static final String ERROR_PERFIX_FORMATTED = "[PaymentRecoveryProperties]: payment.recovery.%s: %s";
@@ -36,6 +37,20 @@ public record PaymentRecoveryProperties(
 			errors.add(ERROR_PERFIX_FORMATTED.formatted(
 					"batch-size",
 					"복구 처리 사이즈는 1 이상이어야 합니다."
+			));
+		}
+		
+		if (giveUpAfter == null || giveUpAfter.isNegative() || giveUpAfter.isZero()) {
+			errors.add(ERROR_PERFIX_FORMATTED.formatted(
+					"give-up-after",
+					"자동 복구 포기 시간을 설정해주세요."
+			));
+		}
+		
+		else if (gracePeriod != null && giveUpAfter.compareTo(gracePeriod) <= 0) {
+			errors.add(ERROR_PERFIX_FORMATTED.formatted(
+					"give-up-after",
+					"grace-period 보다 길어야 합니다."
 			));
 		}
 		

@@ -100,10 +100,15 @@ public class SessionSeat {
 	
 	// 좌석 점유가 만료 or 취소되어 점유 가능한 상태로 되돌아간다.
 	public void release(UUID holdId) {
+		if (holdId == null || this.currentHoldId == null) {
+			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
+		}
+		
 		if (!holdId.equals(this.currentHoldId) || !this.status.isHeld()) {
 			throw new SeatException(SeatError.SEAT_HOLD_INVALID_STATE);
 		}
 		this.status = this.status.transitionTo(SeatStatus.AVAILABLE);
+		this.currentHoldId = null;
 	}
 	
 	// 결제 요청이 들어왔을 때 좌석의 상태를 결제 처리중 상태로 바꾼다.

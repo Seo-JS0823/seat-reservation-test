@@ -30,6 +30,7 @@ import seat_reservation.config.TestClock;
 import seat_reservation.performance.application.properties.PaymentRecoveryProperties;
 import seat_reservation.performance.application.properties.PgProperties;
 import seat_reservation.performance.application.scheduler.PaymentRecoveryScheduler;
+import seat_reservation.performance.application.scheduler.PaymentRecoveryScheduler.RecoveryOutcome;
 import seat_reservation.performance.application.service.PaymentService;
 import seat_reservation.performance.application.service.SessionSeatService;
 import seat_reservation.performance.infrastructure.client.PgClient;
@@ -81,7 +82,7 @@ public class PaymentRecoverySchedulerTest {
 				new PgProperties(
 						pg.baseUrl(),
 						Duration.ofSeconds(1),
-						Duration.ofSeconds(1)
+						Duration.ofSeconds(5)
 				)
 		);
 		scheduler = new PaymentRecoveryScheduler(paymentService, gateway, recoveryProperties, clock);
@@ -99,9 +100,9 @@ public class PaymentRecoverySchedulerTest {
 				{"paymentKey":"pk-1","status":"APPROVED"}
 				"""));
 
-		boolean resolved = scheduler.recover(attemptId);
+		RecoveryOutcome resolved = scheduler.recover(attemptId);
 
-		assertThat(resolved).isTrue();
+		assertThat(resolved).isEqualTo(RecoveryOutcome.RESOLVED);
 		PaymentRow pay = testData.findPayment(attemptId);
 		assertThat(pay.status()).isEqualTo("SUCCEEDED");
 		assertThat(pay.externalReference()).isEqualTo("pk-1");
@@ -114,9 +115,9 @@ public class PaymentRecoverySchedulerTest {
 	void inquireNotFound_releases() {
 		stubInquire(aResponse().withStatus(404));
 
-		boolean resolved = scheduler.recover(attemptId);
+		RecoveryOutcome resolved = scheduler.recover(attemptId);
 
-		assertThat(resolved).isTrue();
+		assertThat(resolved).isEqualTo(RecoveryOutcome.RESOLVED);
 		PaymentRow pay = testData.findPayment(attemptId);
 		assertThat(pay.status()).isEqualTo("FAILED");
 		assertThat(pay.failureReason()).isEqualTo("PG_ORDER_NOT_FOUND");
@@ -129,14 +130,70 @@ public class PaymentRecoverySchedulerTest {
 	void inquireError_staysForNextRound() {
 		stubInquire(aResponse().withStatus(500));
 
-		boolean resolved = scheduler.recover(attemptId);
+		RecoveryOutcome resolved = scheduler.recover(attemptId);
 
-		assertThat(resolved).isFalse();
+		assertThat(resolved).isEqualTo(RecoveryOutcome.RETRY);
 		assertThat(testData.findPayment(attemptId).status()).isEqualTo("UNKNOWN");
 		assertThat(testData.findSeat(seatId).status()).isEqualTo("PAYMENT_PENDING");
 
 		LocalDateTime threshold = TestClock.NOW.minus(recoveryProperties.gracePeriod());
 		assertThat(paymentService.findRecoveryTargetIds(threshold, 1000)).contains(attemptId);
+	}
+	
+	@Test
+	@DisplayName("기한 초과 + 조회 실패 → MANUAL_REVIEW, 좌석 유지, 복구 대상에서 제외")
+	void overdue_escalatesToManualReview() {
+		LocalDateTime stale = TestClock.NOW.minus(recoveryProperties.giveUpAfter()).minusMinutes(10);
+		long staleSeatId = testData.createAvailableSeat();
+		UUID staleHoldId = UUID.randomUUID();
+		UUID staleAttemptId = UUID.randomUUID();
+
+		try {
+			seatService.seatHold(staleSeatId, userId, staleHoldId, stale);
+			paymentService.startPayment(staleAttemptId, staleHoldId, userId, stale);
+			pg.stubFor(get(urlEqualTo("/v1/payments/orders/" + staleAttemptId))
+					.willReturn(aResponse().withStatus(500)));
+
+			RecoveryOutcome outcome = scheduler.recover(staleAttemptId);
+
+			assertThat(outcome).isEqualTo(RecoveryOutcome.ESCALATED);
+			assertThat(testData.findPayment(staleAttemptId).status()).isEqualTo("MANUAL_REVIEW");
+			assertThat(testData.findHold(staleHoldId).status()).isEqualTo("PAYMENT_PENDING");
+			assertThat(testData.findSeat(staleSeatId).status()).isEqualTo("PAYMENT_PENDING");
+
+			LocalDateTime threshold = TestClock.NOW.minus(recoveryProperties.gracePeriod());
+			assertThat(paymentService.findRecoveryTargetIds(threshold, 1000)).doesNotContain(staleAttemptId);
+		}
+		finally {
+			testData.deleteSeat(staleSeatId);
+		}
+	}
+
+	@Test
+	@DisplayName("기한 초과 건이라도 조회에 성공하면 정상 확정 (escalate보다 확정이 우선)")
+	void overdue_butApproved_resolves() {
+		LocalDateTime stale = TestClock.NOW.minus(recoveryProperties.giveUpAfter()).minusMinutes(10);
+		long staleSeatId = testData.createAvailableSeat();
+		UUID staleHoldId = UUID.randomUUID();
+		UUID staleAttemptId = UUID.randomUUID();
+
+		try {
+			seatService.seatHold(staleSeatId, userId, staleHoldId, stale);
+			paymentService.startPayment(staleAttemptId, staleHoldId, userId, stale);
+			pg.stubFor(get(urlEqualTo("/v1/payments/orders/" + staleAttemptId))
+					.willReturn(okJson("""
+							{"paymentKey":"pk-late","status":"APPROVED"}
+							""")));
+
+			RecoveryOutcome outcome = scheduler.recover(staleAttemptId);
+
+			assertThat(outcome).isEqualTo(RecoveryOutcome.RESOLVED);
+			assertThat(testData.findPayment(staleAttemptId).status()).isEqualTo("SUCCEEDED");
+			assertThat(testData.findSeat(staleSeatId).status()).isEqualTo("RESERVED");
+		}
+		finally {
+			testData.deleteSeat(staleSeatId);
+		}
 	}
 	
 	private void stubInquire(ResponseDefinitionBuilder response) {

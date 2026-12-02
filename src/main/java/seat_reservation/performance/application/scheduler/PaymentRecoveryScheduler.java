@@ -44,11 +44,14 @@ public class PaymentRecoveryScheduler {
 		
 		// 2. 한 건씩 복구. 한 건이 실패해도 나머지는 계속 진행
 		int resolvedCount = 0;
+		int escalatedCount = 0;
 		
 		for (UUID attemptId : targets) {
 			try {
-				if (recover(attemptId)) {
-					resolvedCount++;
+				switch (recover(attemptId)) {
+					case RESOLVED -> resolvedCount++;
+					case ESCALATED -> escalatedCount++;
+					case RETRY -> {}
 				}
 			}
 			
@@ -63,17 +66,40 @@ public class PaymentRecoveryScheduler {
 		
 		if (resolvedCount > 0) {
 			log.info(
-					"[PaymentRecoveryScheduler]: 결제 결과를 확정했습니다. resolvedCount={}",
-					resolvedCount
+					"[PaymentRecoveryScheduler]: 결제 결과를 확정했습니다. resolvedCount={} escalated={}",
+					resolvedCount, escalatedCount
 			);
 		}
 	}
 	
-	public boolean recover(UUID attemptId) {
+	public RecoveryOutcome recover(UUID attemptId) {
 		PaymentGatewayResult result = paymentGateway.inquire(attemptId.toString());
 		
 		PaymentResponse response = paymentService.completePayment(attemptId, result);
 		
-		return response.status() != PaymentResponseStatus.PROCESSING;
+		if (response.status() != PaymentResponseStatus.PROCESSING) {
+			return RecoveryOutcome.RESOLVED;
+		}
+		
+		LocalDateTime cutoff = LocalDateTime.now(clock).minus(recoveryProperties.giveUpAfter());
+		
+		if (paymentService.escalateIfOverdue(attemptId, cutoff)) {
+			log.warn(
+					"[PaymentRecoveryScheduler]: 자동 복구 기한 초과, 관리자 확인 필료. attemptId={}",
+					attemptId
+			);
+			
+			return RecoveryOutcome.ESCALATED;
+		}
+		
+		return RecoveryOutcome.RETRY;
+	}
+	
+	public enum RecoveryOutcome {
+		RESOLVED,       // SUCCEEDED / FAILED 확정
+		
+		RETRY,          // 아직 모름, 다음 주기에 다시 조회
+		
+		ESCALATED       // 기한 초과, MANUAL_REVIEW
 	}
 }

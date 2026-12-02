@@ -39,5 +39,6 @@ payment:
     read-timeout: 3s
   recovery:
     interval: 30s
-    grace-period: 1m   # payment.pg.read-timeout 보다 충분히 길게 설정
+    grace-period: 1m    # payment.pg.read-timeout 보다 충분히 길게 설정
     batch-size: 50
+    give-up-after: 30m  # 좌석을 최대 묶어둘 시간

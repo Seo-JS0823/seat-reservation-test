@@ -57,43 +57,52 @@ public class PaymentService {
 	
 	@Transactional
 	public PaymentResponse completePayment(UUID paymentAttemptId, PaymentGatewayResult paymentGatewayResult) {
-		Long seatId = payRepo.findSeatIdById(paymentAttemptId)
-				.orElseThrow(() -> new PaymentException(PaymentError.PAYMENT_ATTEMPT_NOT_FOUND));
-		
-		// 비관적 락
-		// 좌석 잠금 후 조회
-		seatRepo.findByIdForUpdate(seatId)
-				.orElseThrow(() -> new SeatException(SeatError.SESSION_SEAT_NOT_FOUND));
-		
-		// 좌석 잠금 획득 후 결제 시도 조회
-		PaymentAttempt attempt = payRepo.findByIdWithHold(paymentAttemptId)
-				.orElseThrow(() -> new PaymentException(PaymentError.PAYMENT_ATTEMPT_NOT_FOUND));
+		PaymentAttempt attempt = lockAndLoad(paymentAttemptId);
 		
 		LocalDateTime now = LocalDateTime.now(clock);
 		
 		switch (paymentGatewayResult.outcome()) {
 			case SUCCEEDED -> {
-				// 결제 성공 처리 + 점유 예약 전환 처리 + 좌석 예약 확정 처리
-				UUID reservationId = UUID.randomUUID(); // TODO: 임시
-				
+				UUID reservationId = UUID.randomUUID(); // 임시
 				attempt.success(paymentGatewayResult.paymentKey(), reservationId, now);
 			}
-			
-			case FAILED -> {
-				attempt.failed(paymentGatewayResult.failureCode(), now);
-			}
-			
-			case UNKNOWN -> {
-				attempt.markUnknown();
-			}
+			case FAILED -> attempt.failed(paymentGatewayResult.failureCode(), now);
+			case UNKNOWN -> attempt.markUnknown();
 		}
 		
 		return PaymentResponse.of(attempt);
 	}
 	
+	/**
+	 * 자동 복구 기한이 지난 UNKNOWN 결제를 수동 확인 상태로 올린다.
+	 * 늦게 온 결과(completePayment)와 같은 좌석 락을 잡아서 Lost Update 방지
+	 */
+	@Transactional
+	public boolean escalateIfOverdue(UUID paymentAttemptId, LocalDateTime cutoff) {
+		PaymentAttempt attempt = lockAndLoad(paymentAttemptId);
+		
+		return attempt.escalateIfOverdue(cutoff);
+	}
+	
 	@Transactional(readOnly = true)
 	public List<UUID> findRecoveryTargetIds(LocalDateTime threshold, int batchSize) {
 		return payRepo.findRecoveryTargetIds(threshold, batchSize);
+	}
+	
+	/*
+	 * 락 순서
+	 * 1. SessionSeat 좌석행 (비관적 락)
+	 * 2. PaymentAttempt + SeatHold 조회
+	 */
+	private PaymentAttempt lockAndLoad(UUID paymentAttemptId) {
+		Long seatId = payRepo.findSeatIdById(paymentAttemptId)
+				.orElseThrow(() -> new PaymentException(PaymentError.PAYMENT_ATTEMPT_NOT_FOUND));
+		
+		seatRepo.findByIdForUpdate(seatId)
+				.orElseThrow(() -> new SeatException(SeatError.SESSION_SEAT_NOT_FOUND));
+		
+		return payRepo.findByIdWithHold(paymentAttemptId)
+				.orElseThrow(() -> new PaymentException(PaymentError.PAYMENT_ATTEMPT_NOT_FOUND));
 	}
 	
 }
