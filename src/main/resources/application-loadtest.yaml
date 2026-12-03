@@ -7,7 +7,22 @@ spring:
   
 server:
   port: 8081
+  tomcat:
+    mbeanregistry:
+      enabled: true                  # Tomcat 스레드 지표(tomcat_threads_busy) 노출
     
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus  # 필요한 것만 노출 시킴
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true   # Grafana에서 API별 p95/p99 계산용
+    tags:
+      application: seat-reservation
+      
 test-data:
   enabled: ${LOAD_TEST_ENABLED}      # true 설정시 테스트 데이터 생성기 동작
   reset: ${LOAD_TEST_RESET}          # true 설정시 이전 테스트 데이터 초기화
@@ -30,5 +45,5 @@ seat:
     
 logging:
   level:
-    seat_reservation.global.exception: debug
-    seat_reservation.performance.application: debug  
+    seat_reservation.global.exception: info
+    seat_reservation.performance.application: info

@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import seat_reservation.global.exception.BusinessException;
 import seat_reservation.global.exception.CommonError;
 import seat_reservation.performance.application.service.ReservationReader;
+import seat_reservation.performance.application.service.ReservationService;
 import seat_reservation.performance.application.transfer.CursorPage;
 
 @WebMvcTest(ReservationAPI.class)
@@ -28,6 +29,9 @@ public class ReservationAPITest {
 	
 	@MockitoBean
 	private ReservationReader reservationReader;
+	
+	@MockitoBean
+	private ReservationService reservationService;
 	
 	private final UUID userId = UUID.randomUUID();
 	

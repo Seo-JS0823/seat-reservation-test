@@ -21,7 +21,27 @@ services:
       - "5432:5432"
     volumes:
       - seat_postgres_data:/var/lib/postgresql
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: seat-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: seat-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - seat_grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
 
 volumes:
   seat_postgres_data:
   seat_postgres_loadtest_data:
+  seat_grafana_data:
