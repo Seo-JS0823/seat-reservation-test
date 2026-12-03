@@ -51,4 +51,9 @@ public class PerformanceRepositoryAdapter implements PerformanceRepository {
 	public Optional<Performance> findById(Long performanceId) {
 		return performanceRepo.findById(performanceId);
 	}
+
+	@Override
+	public boolean existsBySession(Long sessionId) {
+		return sessionRepo.existsById(sessionId);
+	}
 }

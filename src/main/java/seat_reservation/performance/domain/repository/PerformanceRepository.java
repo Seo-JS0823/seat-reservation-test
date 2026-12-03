@@ -18,6 +18,8 @@ public interface PerformanceRepository {
 	Page<Performance> findAll(Pageable pageable);
 	
 	Optional<PerformanceSession> findBySession(Long sessionId);
+	
+	boolean existsBySession(Long sessionId);
 
 	List<PerformanceSession> findSessionsByPerformanceId(Long performanceId);
 }

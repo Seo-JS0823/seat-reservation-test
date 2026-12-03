@@ -10,8 +10,8 @@ import org.springframework.stereotype.Repository;
 
 import lombok.RequiredArgsConstructor;
 import seat_reservation.performance.domain.model.HoldStatus;
-import seat_reservation.performance.domain.model.PerformanceSession;
 import seat_reservation.performance.domain.model.SeatHold;
+import seat_reservation.performance.domain.model.SeatSummaries;
 import seat_reservation.performance.domain.model.SessionSeat;
 import seat_reservation.performance.domain.repository.SeatRepository;
 import seat_reservation.performance.infrastructure.persistence.JpaSessionSeatRepository;
@@ -28,11 +28,6 @@ public class SeatRepositoryAdapter implements SeatRepository {
 	@Override
 	public void flush() {
 		holdRepo.flush();
-	}
-	
-	@Override
-	public List<SessionSeat> findSeatsBySession(PerformanceSession session) {
-		return sessionSeatRepo.findBySession(session);
 	}
 
 	@Override
@@ -69,6 +64,11 @@ public class SeatRepositoryAdapter implements SeatRepository {
 	@Override
 	public Optional<SessionSeat> findByIdForUpdate(Long seatId) {
 		return sessionSeatRepo.findByIdForUpdate(seatId);
+	}
+
+	@Override
+	public List<SeatSummaries> findSeatsBySession(Long sessionId) {
+		return sessionSeatRepo.findSeatsBySession(sessionId);
 	}
 	
 }

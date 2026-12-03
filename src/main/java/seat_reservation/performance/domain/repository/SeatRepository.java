@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import seat_reservation.performance.domain.model.PerformanceSession;
 import seat_reservation.performance.domain.model.SeatHold;
+import seat_reservation.performance.domain.model.SeatSummaries;
 import seat_reservation.performance.domain.model.SessionSeat;
 
 public interface SeatRepository {
@@ -14,7 +14,7 @@ public interface SeatRepository {
 	void flush();
 	
 	// 특정 회차의 좌석 목록 조회
-	List<SessionSeat> findSeatsBySession(PerformanceSession session);
+	List<SeatSummaries> findSeatsBySession(Long sessionId);
 	
 	Optional<SessionSeat> getSessionSeat(Long seatId);
 	

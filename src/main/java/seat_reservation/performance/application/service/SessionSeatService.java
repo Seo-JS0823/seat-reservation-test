@@ -10,14 +10,13 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import seat_reservation.performance.application.properties.SeatProperties;
 import seat_reservation.performance.application.transfer.SessionSeatHold;
-import seat_reservation.performance.application.transfer.SessionSeatInfo;
 import seat_reservation.performance.domain.exception.PerformanceError;
 import seat_reservation.performance.domain.exception.PerformanceException;
 import seat_reservation.performance.domain.exception.SeatError;
 import seat_reservation.performance.domain.exception.SeatException;
-import seat_reservation.performance.domain.model.PerformanceSession;
 import seat_reservation.performance.domain.model.SeatHold;
 import seat_reservation.performance.domain.model.SeatStatus;
+import seat_reservation.performance.domain.model.SeatSummaries;
 import seat_reservation.performance.domain.model.SessionSeat;
 import seat_reservation.performance.domain.repository.PerformanceRepository;
 import seat_reservation.performance.domain.repository.SeatRepository;
@@ -33,15 +32,14 @@ public class SessionSeatService {
 	private final SeatRepository seatRepo;
 	
 	@Transactional(readOnly = true)
-	public List<SessionSeatInfo> getSessionSeatInfo(Long sessionId) {
-		PerformanceSession session = performanceRepo.findBySession(sessionId)
-				.orElseThrow(() -> new PerformanceException(PerformanceError.PERFORMANCE_SESSION_NOT_FOUND));
+	public List<SeatSummaries> getSessionSeatInfo(Long sessionId) {
+		List<SeatSummaries> seats = seatRepo.findSeatsBySession(sessionId);
 		
-		List<SessionSeat> seats = seatRepo.findSeatsBySession(session);
+		if (seats.isEmpty() && !performanceRepo.existsBySession(sessionId)) {
+			throw new PerformanceException(PerformanceError.PERFORMANCE_SESSION_NOT_FOUND);
+		}
 		
-		return seats.stream()
-				.map(SessionSeatInfo::of)
-				.toList();
+		return seats;
 	}
 	
 	@Transactional

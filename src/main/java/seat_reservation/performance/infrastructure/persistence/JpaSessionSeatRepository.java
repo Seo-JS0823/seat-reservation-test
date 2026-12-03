@@ -9,12 +9,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
-import seat_reservation.performance.domain.model.PerformanceSession;
 import seat_reservation.performance.domain.model.SessionSeat;
+import seat_reservation.performance.domain.model.SeatSummaries;
 
 public interface JpaSessionSeatRepository extends JpaRepository<SessionSeat, Long> {
-
-	List<SessionSeat> findBySession(PerformanceSession session);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query(
@@ -27,5 +25,16 @@ public interface JpaSessionSeatRepository extends JpaRepository<SessionSeat, Lon
 	Optional<SessionSeat> findByIdForUpdate(
 			@Param("seatId") Long seatId
 	);
+
+	@Query(
+			"""
+			SELECT new seat_reservation.performance.domain.model.SeatSummaries(
+					s.seatId, s.seatNumber, s.grade, s.price, s.status
+			)
+			FROM SessionSeat s
+			WHERE s.sessionId = :sessionId
+			"""
+	)
+	List<SeatSummaries> findSeatsBySession(Long sessionId);
 
 }
