@@ -28,7 +28,7 @@ public interface JpaSessionSeatRepository extends JpaRepository<SessionSeat, Lon
 
 	@Query(
 			"""
-			SELECT new seat_reservation.performance.domain.model.SeatSummaries(
+			SELECT new seat_reservation.performance.domain.model.SeatSummary(
 					s.seatId, s.seatNumber, s.grade, s.price, s.status
 			)
 			FROM SessionSeat s
