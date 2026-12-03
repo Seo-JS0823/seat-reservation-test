@@ -41,8 +41,5 @@ out/
 *.env
 
 ### LOG ###
-<<<<<<< Updated upstream
 logs/
-=======
-logs/
->>>>>>> Stashed changes
+loadtest/
