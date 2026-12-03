@@ -16,7 +16,7 @@ import seat_reservation.performance.domain.exception.SeatError;
 import seat_reservation.performance.domain.exception.SeatException;
 import seat_reservation.performance.domain.model.SeatHold;
 import seat_reservation.performance.domain.model.SeatStatus;
-import seat_reservation.performance.domain.model.SeatSummaries;
+import seat_reservation.performance.domain.model.SeatSummary;
 import seat_reservation.performance.domain.model.SessionSeat;
 import seat_reservation.performance.domain.repository.PerformanceRepository;
 import seat_reservation.performance.domain.repository.SeatRepository;
@@ -32,8 +32,8 @@ public class SessionSeatService {
 	private final SeatRepository seatRepo;
 	
 	@Transactional(readOnly = true)
-	public List<SeatSummaries> getSessionSeatInfo(Long sessionId) {
-		List<SeatSummaries> seats = seatRepo.findSeatsBySession(sessionId);
+	public List<SeatSummary> getSessionSeatInfo(Long sessionId) {
+		List<SeatSummary> seats = seatRepo.findSeatsBySession(sessionId);
 		
 		if (seats.isEmpty() && !performanceRepo.existsBySession(sessionId)) {
 			throw new PerformanceException(PerformanceError.PERFORMANCE_SESSION_NOT_FOUND);

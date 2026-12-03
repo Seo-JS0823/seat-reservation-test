@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 import seat_reservation.performance.application.service.SessionSeatService;
 import seat_reservation.performance.application.transfer.SessionSeatHold;
 import seat_reservation.performance.application.usecase.SeatHoldUsecase;
-import seat_reservation.performance.domain.model.SeatSummaries;
+import seat_reservation.performance.domain.model.SeatSummary;
 import seat_reservation.performance.presentation.request.SeatHoldRequests.SeatCancelRequest;
 import seat_reservation.performance.presentation.request.SeatHoldRequests.SeatHoldRequest;
 
@@ -47,7 +47,7 @@ public class SessionSeatAPI {
 	 * 4. JSON 직렬화 후 커넥션 반납
 	 */
 	@GetMapping("/{sessionId}")
-	public List<SeatSummaries> getSessionSeatInfo(
+	public List<SeatSummary> getSessionSeatInfo(
 			@PathVariable("sessionId") Long sessionId
 	) {
 		return sessionSeatService.getSessionSeatInfo(sessionId);

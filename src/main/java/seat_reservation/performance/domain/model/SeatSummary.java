@@ -1,6 +1,6 @@
 package seat_reservation.performance.domain.model;
 
-public record SeatSummaries(
+public record SeatSummary(
 		Long seatId,
 		Integer seatNumber,
 		SeatGrade grade,

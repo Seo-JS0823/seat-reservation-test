@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 import seat_reservation.performance.domain.model.SessionSeat;
-import seat_reservation.performance.domain.model.SeatSummaries;
+import seat_reservation.performance.domain.model.SeatSummary;
 
 public interface JpaSessionSeatRepository extends JpaRepository<SessionSeat, Long> {
 
@@ -32,9 +32,12 @@ public interface JpaSessionSeatRepository extends JpaRepository<SessionSeat, Lon
 					s.seatId, s.seatNumber, s.grade, s.price, s.status
 			)
 			FROM SessionSeat s
-			WHERE s.sessionId = :sessionId
+			WHERE s.session.sessionId = :sessionId
+			ORDER BY s.seatNumber
 			"""
 	)
-	List<SeatSummaries> findSeatsBySession(Long sessionId);
+	List<SeatSummary> findSeatsBySession(
+			@Param("sessionId") Long sessionId
+	);
 
 }
