@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import seat_reservation.global.exception.DataAccessExceptionHelper;
 import seat_reservation.performance.application.logger.LoggerMessages;
 import seat_reservation.performance.application.port.PaymentGateway;
 import seat_reservation.performance.application.service.PaymentService;
@@ -53,7 +54,7 @@ public class PaymentUsecase {
 		}
 		
 		catch (DataIntegrityViolationException e) {
-			if (DataAccessExceptionHelper.isLiveHoldConflict(e)) {
+			if (DataAccessExceptionHelper.isUniqueViolation(e, DataAccessExceptionHelper.LIVE_PAYMENT_ATTEMPT)) {
 				log.debug(
 						"[PaymentUsecase]: startTX1: type={} holdId={} userId={}",
 						LoggerMessages.UNIQUE, holdId, userId

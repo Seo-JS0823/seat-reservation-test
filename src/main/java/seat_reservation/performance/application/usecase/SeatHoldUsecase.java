@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import seat_reservation.global.exception.DataAccessExceptionHelper;
 import seat_reservation.performance.application.logger.LoggerMessages;
 import seat_reservation.performance.application.service.SessionSeatService;
 import seat_reservation.performance.application.transfer.SessionSeatHold;
@@ -58,7 +59,7 @@ public class SeatHoldUsecase {
 		}
 		// 부분 유니크 제약 조건 충돌 -> SeatException 변환
 		catch (DataIntegrityViolationException e) {
-			if (DataAccessExceptionHelper.isLiveHoldConflict(e)) {
+			if (DataAccessExceptionHelper.isUniqueViolation(e, DataAccessExceptionHelper.LIVE_HOLD_INDEX)) {
 				log.debug(
 						"[SeatHoldUsecase]: seatHold: type={} seatId={}, holdId={}",
 						LoggerMessages.UNIQUE,
