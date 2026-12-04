@@ -1,6 +1,7 @@
 package seat_reservation.performance.presentation;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,15 +28,16 @@ public class PaymentAPI {
 	private final PaymentService paymentService;
 	
 	@PostMapping
-	public ResponseEntity<PaymentResponse> pay(
+	public CompletableFuture<ResponseEntity<PaymentResponse>> pay(
 			@RequestBody PaymentStartRequest request
 	) {
-		PaymentResponse response = paymentUsecase.start(request.holdId(), request.userId());
-		
-		return switch (response.status()) {
-			case SUCCEEDED, FAILED -> ResponseEntity.ok(response);
-			case PROCESSING -> ResponseEntity.accepted().body(response);
-		};
+		return paymentUsecase.start(request.holdId(), request.userId())
+				.thenApply(response -> 
+						switch (response.status()) {
+								case SUCCEEDED, FAILED -> ResponseEntity.ok(response);
+								case PROCESSING -> ResponseEntity.accepted().body(response);
+						}
+				);
 	}
 	
 	@GetMapping("/{paymentAttemptId}")

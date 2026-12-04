@@ -3,6 +3,7 @@ package seat_reservation.performance.application.usecase;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -33,7 +34,7 @@ public class PaymentUsecase {
 	private final Clock clock;
 	
 	// 결제 시도
-	public PaymentResponse start(UUID holdId, UUID userId) {
+	public CompletableFuture<PaymentResponse> start(UUID holdId, UUID userId) {
 		LocalDateTime now = LocalDateTime.now(clock);
 		UUID paymentAttemptId = UUID.randomUUID();
 				
@@ -67,9 +68,14 @@ public class PaymentUsecase {
 		}
 
 		// PG 호출
-		PaymentGatewayResult result = pg.confirm(started.toConfirmCommand());
-		
-		// TX2: 결제 결과 반영
+		return pg.confirm(started.toConfirmCommand())
+				.thenApply(result -> completePayment(paymentAttemptId, result));
+	}
+	
+	/**
+	 * PG 호출을 가상 스레드로 호출하고 결과를 받았을 때 completePayment 실행.
+	 */
+	private PaymentResponse completePayment(UUID paymentAttemptId, PaymentGatewayResult result) {
 		try {
 			return payService.completePayment(paymentAttemptId, result);
 		}

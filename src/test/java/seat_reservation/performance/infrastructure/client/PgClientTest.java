@@ -1,11 +1,23 @@
 package seat_reservation.performance.infrastructure.client;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,26 +44,30 @@ public class PgClientTest {
 	
 	PgClient client;
 	
+	private ExecutorService executor;
+	
 	@BeforeEach
 	void setUp() {
+		executor = Executors.newVirtualThreadPerTaskExecutor();
+		
 		PgProperties props = new PgProperties(
 				pg.baseUrl(),
 				Duration.ofSeconds(1),
 				Duration.ofSeconds(1)
 		);
 		
-		client = new PgClient(RestClient.builder(), props);
+		client = new PgClient(RestClient.builder(), props, executor);
 	}
 	
 	@Test
 	@DisplayName("APPROVED 응답 → SUCCEEDED, 요청 바디에 orderId/amount 전달")
-	void approved() {
+	void approved() throws InterruptedException, ExecutionException, TimeoutException {
 		String orderId = UUID.randomUUID().toString();
 		stubConfirm(orderId, """
 				{"paymentKey":"pk-1","orderId":"%s","amount":10000,"status":"APPROVED"}
 				""".formatted(orderId));
 
-		PaymentGatewayResult result = client.confirm(new PaymentConfirmCommand(orderId, 10_000L));
+		PaymentGatewayResult result = client.confirm(new PaymentConfirmCommand(orderId, 10_000L)).get(10, TimeUnit.SECONDS);
 
 		assertThat(result.outcome()).isEqualTo(PaymentOutcome.SUCCEEDED);
 		assertThat(result.paymentKey()).isEqualTo("pk-1");
@@ -65,13 +81,13 @@ public class PgClientTest {
 
 	@Test
 	@DisplayName("DECLINED 응답 → FAILED, failureCode 전달")
-	void declined() {
+	void declined() throws InterruptedException, ExecutionException, TimeoutException {
 		String orderId = UUID.randomUUID().toString();
 		stubConfirm(orderId, """
 				{"orderId":"%s","amount":10000,"status":"DECLINED","failureCode":"CARD_LIMIT"}
 				""".formatted(orderId));
 
-		PaymentGatewayResult result = client.confirm(new PaymentConfirmCommand(orderId, 10_000L));
+		PaymentGatewayResult result = client.confirm(new PaymentConfirmCommand(orderId, 10_000L)).get(10, TimeUnit.SECONDS);
 
 		assertThat(result.outcome()).isEqualTo(PaymentOutcome.FAILED);
 		assertThat(result.failureCode()).isEqualTo("CARD_LIMIT");
@@ -214,7 +230,9 @@ public class PgClientTest {
 				.withRequestBody(matchingJsonPath("$.orderId", equalTo(orderId)))
 				.willReturn(response));
 		
-		return client.confirm(new PaymentConfirmCommand(orderId, 10_000L));
+		return client.confirm(new PaymentConfirmCommand(orderId, 10_000L))
+				.orTimeout(10, TimeUnit.SECONDS)
+				.join();
 	}
 	
 	private PaymentGatewayResult inquireWith(ResponseDefinitionBuilder response) {
@@ -222,6 +240,8 @@ public class PgClientTest {
 		pg.stubFor(get(urlEqualTo("/v1/payments/orders/" + orderId))
 				.willReturn(response));
 		
-		return client.inquire(orderId);
+		return client.inquire(orderId)
+				.orTimeout(10, TimeUnit.SECONDS)
+				.join();
 	}
 }

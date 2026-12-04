@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -85,13 +86,16 @@ public class PaymentAPITest {
 				{"holdId":"%s","userId":"%s"}
 				""".formatted(UUID.randomUUID(), userId);
 
-		given(paymentUsecase.start(any(), any())).willReturn(PaymentResponse.processing(attemptId));
+		given(paymentUsecase.start(any(), any())).willReturn(
+				CompletableFuture.completedFuture(PaymentResponse.processing(attemptId))
+		);
 
 		assertThat(mvc.post().uri("/api/v1/payments").contentType(MediaType.APPLICATION_JSON).content(body))
 				.hasStatus(HttpStatus.ACCEPTED);
 
-		given(paymentUsecase.start(any(), any()))
-				.willReturn(new PaymentResponse(attemptId, PaymentResponseStatus.SUCCEEDED, null));
+		given(paymentUsecase.start(any(), any())).willReturn(
+				CompletableFuture.completedFuture(new PaymentResponse(attemptId, PaymentResponseStatus.SUCCEEDED, null))
+		);
 
 		assertThat(mvc.post().uri("/api/v1/payments").contentType(MediaType.APPLICATION_JSON).content(body))
 				.hasStatusOk()

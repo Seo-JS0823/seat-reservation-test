@@ -73,7 +73,7 @@ public class PaymentRecoveryScheduler {
 	}
 	
 	public RecoveryOutcome recover(UUID attemptId) {
-		PaymentGatewayResult result = paymentGateway.inquire(attemptId.toString());
+		PaymentGatewayResult result = paymentGateway.inquire(attemptId.toString()).join();
 		
 		PaymentResponse response = paymentService.completePayment(attemptId, result);
 		

@@ -1,9 +1,10 @@
 package seat_reservation.performance.infrastructure.client;
 
 import java.net.http.HttpClient;
-import java.time.Clock;
-import java.time.LocalDateTime;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -23,8 +24,9 @@ import seat_reservation.performance.application.transfer.PaymentGatewayResult;
 public class PgClient implements PaymentGateway {
 	
 	private final RestClient rc;
+	private final ExecutorService executor;
 	
-	public PgClient(RestClient.Builder builder, PgProperties props) {
+	public PgClient(RestClient.Builder builder, PgProperties props, @Qualifier("pgExecutor") ExecutorService executor) {
 		HttpClient httpClient = HttpClient.newBuilder()
 				.version(HttpClient.Version.HTTP_1_1)
 				.connectTimeout(props.connectTimeout())
@@ -37,95 +39,97 @@ public class PgClient implements PaymentGateway {
 				.baseUrl(props.baseUrl())
 				.requestFactory(factory)
 				.build();
+		
+		this.executor = executor;
 	}
 	
 	@Override
-	public PaymentGatewayResult confirm(PaymentConfirmCommand command) {
-		try {
-			PaymentConfirmResponse response = rc.post()
-					.uri("/v1/payments/confirm")
-					.body(command)
-					.retrieve()
-					.body(PaymentConfirmResponse.class);
-			
-			return toResult(command.orderId(), response);
-		}
-		
-		// 4xx
-		catch (HttpClientErrorException e) {
-			return PaymentGatewayResult.failed(e.getStatusCode().toString());
-		}
-		
-		// 5xx
-		catch (HttpServerErrorException e) {
-			log.warn(
-					"[PG] 5xx orderId={} status={}",
-					command.orderId(),
-					e.getStatusCode()
-			);
-			return PaymentGatewayResult.unknown();
-		}
-		
-		// 타임아웃, 연결 끊김 등 I/O 문제
-		catch (ResourceAccessException e) {
-			log.warn(
-					"[PG] I/O error orderId={}",
-					command.orderId(),
-					e
-			);
-			return PaymentGatewayResult.unknown();
-		}
-		
-		// 응답 파싱 실패 등
-		catch (RestClientException e) {
-			log.warn(
-					"[PG] unexpected response orderId={}",
-					command.orderId(),
-					e
-			);
-			return PaymentGatewayResult.unknown();
-		}
+	public CompletableFuture<PaymentGatewayResult> confirm(PaymentConfirmCommand command) {
+		return CompletableFuture.supplyAsync(() -> {
+			try {
+				PaymentConfirmResponse response = rc.post()
+						.uri("/v1/payments/confirm")
+						.body(command)
+						.retrieve()
+						.body(PaymentConfirmResponse.class);
+				
+				return toResult(command.orderId(), response);
+			}
+			// 4xx
+			catch (HttpClientErrorException e) {
+				return PaymentGatewayResult.failed(e.getStatusCode().toString());
+			}
+			// 5xx
+			catch (HttpServerErrorException e) {
+				log.warn(
+						"[PG] 5xx orderId={} status={}",
+						command.orderId(),
+						e.getStatusCode()
+				);
+				return PaymentGatewayResult.unknown();
+			}
+			// 타임아웃,연결 끊김 등 I/O 문제
+			catch (ResourceAccessException e) {
+				log.warn(
+						"[PG] I/O error orderId={}",
+						command.orderId(),
+						e
+				);
+				return PaymentGatewayResult.unknown();
+			}
+			// 응답 파싱 실패 등
+			catch (RestClientException e) {
+				log.warn(
+						"[PG] unexpected response orderId={}",
+						command.orderId(),
+						e
+				);
+				return PaymentGatewayResult.unknown();
+			}
+		}, executor);
 	}
 
 	@Override
-	public PaymentGatewayResult inquire(String orderId) {
-		try {
-			PaymentConfirmResponse response = rc.get()
-					.uri("/v1/payments/orders/{orderId}", orderId)
-					.retrieve()
-					.body(PaymentConfirmResponse.class);
+	public CompletableFuture<PaymentGatewayResult> inquire(String orderId) {
+		return CompletableFuture.supplyAsync(() -> {
+			try {
+				PaymentConfirmResponse response = rc.get()
+						.uri("/v1/payments/orders/{orderId}", orderId)
+						.retrieve()
+						.body(PaymentConfirmResponse.class);
+				
+				return toResult(orderId, response);
+			}
+			catch (HttpClientErrorException.NotFound e) {
+				log.info(
+						"[PG] inquire not found orderId={}",
+						orderId
+				);
+				
+				return PaymentGatewayResult.failed("PG_ORDER_NOT_FOUND");
+			}
+			catch (HttpClientErrorException e) {
+				log.warn(
+						"[PG] inquire rejected orderId={} status={}",
+						orderId,
+						e.getStatusCode()
+				);
+				
+				return PaymentGatewayResult.unknown();
+			}
 			
-			return toResult(orderId, response);
-		}
-		
-		catch (HttpClientErrorException.NotFound e) {
-			log.info(
-					"[PG] inquire not found orderId={}",
-					orderId
-			);
+			catch (RestClientException e) {
+				log.warn(
+						"[PG] inquire failed orderId={}",
+						orderId,
+						e
+				);
+				
+				return PaymentGatewayResult.unknown();
+			}
 			
-			return PaymentGatewayResult.failed("PG_ORDER_NOT_FOUND");
-		}
-		
-		catch (HttpClientErrorException e) {
-			log.warn(
-					"[PG] inquire rejected orderId={} status={}",
-					orderId,
-					e.getStatusCode()
-			);
 			
-			return PaymentGatewayResult.unknown();
-		}
-		
-		catch (RestClientException e) {
-			log.warn(
-					"[PG] inquire failed orderId={}",
-					orderId,
-					e
-			);
-			
-			return PaymentGatewayResult.unknown();
-		}
+		}, executor);
 	}
 	
 	private PaymentGatewayResult toResult(String orderId, PaymentConfirmResponse response) {

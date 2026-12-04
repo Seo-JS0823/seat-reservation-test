@@ -11,6 +11,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,8 +74,12 @@ public class PaymentRecoverySchedulerTest {
 	
 	private PaymentRecoveryScheduler scheduler;
 	
+	private ExecutorService executor;
+	
 	@BeforeEach
 	void setUp() {
+		executor = Executors.newVirtualThreadPerTaskExecutor();
+		
 		seatId = testData.createAvailableSeat();
 		seatService.seatHold(seatId, userId, holdId, OLD);
 		paymentService.startPayment(attemptId, holdId, userId, OLD);
@@ -84,7 +90,8 @@ public class PaymentRecoverySchedulerTest {
 						pg.baseUrl(),
 						Duration.ofSeconds(1),
 						Duration.ofSeconds(5)
-				)
+				),
+				executor
 		);
 		scheduler = new PaymentRecoveryScheduler(paymentService, gateway, recoveryProperties, clock);
 	}
@@ -92,6 +99,7 @@ public class PaymentRecoverySchedulerTest {
 	@AfterEach
 	void tearDown() {
 		testData.deleteSeat(seatId);
+		executor.close();
 	}
 	
 	@Test

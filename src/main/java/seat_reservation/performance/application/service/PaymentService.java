@@ -20,7 +20,6 @@ import seat_reservation.performance.domain.model.PaymentResponse;
 import seat_reservation.performance.domain.model.PaymentStatus;
 import seat_reservation.performance.domain.model.Reservation;
 import seat_reservation.performance.domain.model.SeatHold;
-import seat_reservation.performance.domain.model.SessionSeat;
 import seat_reservation.performance.domain.repository.PaymentRepository;
 import seat_reservation.performance.domain.repository.ReservationRepository;
 import seat_reservation.performance.domain.repository.SeatRepository;
